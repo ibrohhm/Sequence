@@ -41,6 +41,7 @@ extension AppModel {
         sidebarFocus = nil
         newItem = nil
         expansion = FolderExpansion(states: savedExpansion[url.standardizedFileURL.path] ?? [:])
+        recent = RecentFiles(paths: savedRecent[url.standardizedFileURL.path] ?? [])
         defaults.set(url.path, forKey: "rootFolder")
         updateVaults { $0.add(folder: url) }
         store.activePath = url.standardizedFileURL.path
@@ -62,6 +63,18 @@ extension AppModel {
         var all = savedExpansion
         all[root] = expansion.states
         defaults.set(all, forKey: "folderExpansion")
+    }
+
+    private var savedRecent: [String: [String]] {
+        defaults.dictionary(forKey: "recentFiles") as? [String: [String]] ?? [:]
+    }
+
+    func recordRecent(_ file: URL) {
+        guard let root = rootFolder?.standardizedFileURL.path else { return }
+        recent.opened(file.standardizedFileURL.path)
+        var all = savedRecent
+        all[root] = recent.paths
+        defaults.set(all, forKey: "recentFiles")
     }
 
     func isExpanded(_ folder: URL, default fallback: Bool) -> Bool {

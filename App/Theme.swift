@@ -60,6 +60,7 @@ enum Theme: String {
     var segmentTextSelected: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xF4F4F6)) : Color(nsColor: NSColor(hex: 0x18181B)) }
     var segmentShadow: Color { self == .dark ? .clear : Color.black.opacity(0.10) }
     var outlineStroke: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x34343B)) : Color(nsColor: NSColor(hex: 0xD4D4DA)) }
+    var rowText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
     var outlineText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
 
     static let cssVariables = """

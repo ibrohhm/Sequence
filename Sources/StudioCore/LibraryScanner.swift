@@ -19,6 +19,11 @@ public enum LibraryScanner {
     public static let markdownExtensions: Set<String> = ["md"]
     public static let extensions = diagramExtensions.union(markdownExtensions)
 
+    /// Number of files in `nodes` and all their folders.
+    public static func fileCount(_ nodes: [FileNode]) -> Int {
+        nodes.reduce(0) { $0 + ($1.isDirectory ? fileCount($1.children ?? []) : 1) }
+    }
+
     /// Returns the diagram and markdown files under `root`, with folders first and each group sorted A–Z ignoring case. A folder shows when it holds supported files or is empty; folders holding only other files are left out. `CLAUDE.md` files are left out unless `showClaudeFiles`.
     public static func scan(_ root: URL, showClaudeFiles: Bool = false) throws -> [FileNode] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]

@@ -28,6 +28,12 @@ private func touch(_ root: URL, _ path: String) throws {
         #expect(try LibraryScanner.scan(root, showClaudeFiles: true).map(\.name) == ["agents", "CLAUDE.md", "notes.md"])
     }
 
+    @Test func fileCountCountsFilesInEveryFolderButNotFolders() throws {
+        let root = try tempRoot()
+        try touch(root, "a.puml"); try touch(root, "x/b.md"); try touch(root, "x/y/c.wsd"); try touch(root, "x/skip.txt")
+        #expect(LibraryScanner.fileCount(try LibraryScanner.scan(root)) == 3)
+    }
+
     @Test func scanOmitsFoldersWithNoSupportedFiles() throws {
         let root = try tempRoot()
         try touch(root, "docs/readme.txt"); try touch(root, "flows/pay.puml")

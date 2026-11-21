@@ -18,9 +18,9 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if model.searching { searchField }
+            searchField
             ScrollView {
-                list.padding(.horizontal, 8).padding(.bottom, 8)
+                list.padding(.horizontal, 10).padding(.bottom, 8)
                     .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
                     .contentShape(Rectangle())
                     .onTapGesture { model.sidebarFocus = nil }
@@ -32,6 +32,9 @@ struct SidebarView: View {
             }
         }
         .onChange(of: model.searching) { _, on in searchFocused = on }
+        .onChange(of: searchFocused) { _, focused in
+            if !focused && model.query.isEmpty { model.searching = false }
+        }
         .alert("Rename", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { p in
             TextField("Name", text: $promptText)
             Button("OK") { model.rename(p.url, to: promptText) }
@@ -43,53 +46,82 @@ struct SidebarView: View {
     }
 
     private var header: some View {
-        HStack {
-            Menu {
-                ForEach(model.vaults) { vault in
-                    Button {
-                        model.switchVault(vault)
-                    } label: {
-                        if vault.id == model.activeVault?.id { Label(vault.name, systemImage: "checkmark") } else { Text(vault.name) }
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Menu {
+                    ForEach(model.vaults) { vault in
+                        Button {
+                            model.switchVault(vault)
+                        } label: {
+                            if vault.id == model.activeVault?.id { Label(vault.name, systemImage: "checkmark") } else { Text(vault.name) }
+                        }
                     }
+                    Divider()
+                    Button("Manage Vaults…") { openSettings(tab: .vaults) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(model.activeVault?.name ?? model.rootFolder?.lastPathComponent ?? "Vault")
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(model.theme.iconActive).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(model.theme.subtitleText)
+                    }
+                    .background(RoundedRectangle(cornerRadius: 6).fill(vaultHover ? model.theme.hoverRow : Color.clear).padding(-4))
+                    .onHover { vaultHover = $0 }
                 }
-                Divider()
-                Button("Manage Vaults…") { openSettings(tab: .vaults) }
-                Divider()
-            } label: {
-                HStack(spacing: 6) {
-                    Text(model.activeVault?.name ?? model.rootFolder?.lastPathComponent ?? "Vault").font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 8).fill(vaultHover ? model.theme.hoverRow : Color.clear))
-                .onHover { vaultHover = $0 }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                Text("Vault · \(fileCount) diagrams & notes").font(.system(size: 12)).foregroundStyle(model.theme.subtitleText).lineLimit(1)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             Spacer(minLength: 0)
-            ChromeIconButton(symbol: "doc.badge.plus", help: "New file", size: 28) { model.beginNew(.file) }
-            ChromeIconButton(symbol: "folder.badge.plus", help: "New folder", size: 28) { model.beginNew(.folder) }
+            ChromeIconButton(symbol: "doc.badge.plus", help: "New file", size: 26, glyph: 13) { model.beginNew(.file) }
+            ChromeIconButton(symbol: "folder.badge.plus", help: "New folder", size: 26, glyph: 13) { model.beginNew(.folder) }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 56)
-        .overlay(alignment: .bottom) { Rectangle().fill(model.theme.border).frame(height: 1) }
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
     }
+
+    private var fileCount: Int { LibraryScanner.fileCount(model.tree) }
 
     private var searchField: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
-            TextField("Search files", text: $model.query)
+            TextField("Jump to file", text: $model.query)
                 .textFieldStyle(.plain).font(.system(size: 13))
                 .focused($searchFocused)
-                .onExitCommand { model.toggleSearch() }
+                .onSubmit { if let first = matches.first { model.select(first.id) } }
+                .onExitCommand { model.query = ""; searchFocused = false }
+            if !searchFocused && model.query.isEmpty {
+                Text("⌘P").font(.system(size: 12)).foregroundStyle(model.theme.subtitleText)
+            }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(model.theme.hoverRow))
-        .padding(.horizontal, 12).padding(.bottom, 6)
+        .padding(.horizontal, 10).frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: 8).fill(model.theme.tabTrack))
+        .contentShape(Rectangle())
+        .onTapGesture { searchFocused = true }
+        .padding(.horizontal, 10).padding(.bottom, 14)
+    }
+
+    private var recentFiles: [URL] {
+        func paths(_ nodes: [FileNode]) -> [String] {
+            nodes.flatMap { $0.isDirectory ? paths($0.children ?? []) : [$0.id.standardizedFileURL.path] }
+        }
+        return model.recent.shown(excluding: model.selection?.standardizedFileURL.path, among: Set(paths(model.tree)), limit: 3)
+            .map { URL(fileURLWithPath: $0) }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(model.theme.subtitleText)
+            .padding(.horizontal, 2).padding(.bottom, 2)
     }
 
     @ViewBuilder private var list: some View {
         VStack(alignment: .leading, spacing: 2) {
             if model.query.isEmpty {
+                let recents = recentFiles
+                if !recents.isEmpty {
+                    sectionLabel("Recent")
+                    ForEach(recents, id: \.self) { url in
+                        TreeRow(node: FileNode(id: url, name: url.lastPathComponent, isDirectory: false), depth: 0) { menu(for: $0) }
+                    }
+                    Color.clear.frame(height: 14)
+                }
+                sectionLabel("Files")
                 if let item = model.newItem, item.parent.standardizedFileURL.path == model.rootFolder?.standardizedFileURL.path {
                     DraftRow(kind: item.kind)
                 }
@@ -158,23 +190,27 @@ private struct TreeRow<Menu: View>: View {
                 if node.isDirectory {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(model.theme.subtitleText)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .frame(width: 12)
-                    if showFolderIcons { Image(systemName: expanded ? "folder.fill" : "folder").foregroundStyle(.secondary).frame(width: 16) }
-                    Text(node.name).lineLimit(1)
+                    if showFolderIcons { Image(systemName: expanded ? "folder.fill" : "folder").foregroundStyle(model.theme.subtitleText).frame(width: 16) }
+                    Text(node.name).fontWeight(.medium).foregroundStyle(model.theme.rowText).lineLimit(1)
                 } else {
                     Color.clear.frame(width: 12, height: 1)
-                    if showFileIcons { Image(systemName: "doc.text").foregroundStyle(.secondary).frame(width: 16) }
-                    Text(node.name).lineLimit(1)
+                    if showFileIcons {
+                        Image(systemName: fileSymbol(node.id)).font(.system(size: 11))
+                            .foregroundStyle(isSelected ? model.theme.iconActive : model.theme.subtitleText).frame(width: 16)
+                    }
+                    Text(node.name).fontWeight(isSelected ? .medium : .regular)
+                        .foregroundStyle(isSelected ? model.theme.segmentTextSelected : model.theme.rowText).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .font(.system(size: 13))
-            .padding(.vertical, 5)
+            .frame(height: 28)
             .padding(.leading, 8 + CGFloat(depth) * treeIndent)
             .padding(.trailing, 8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(isSelected ? model.theme.selectedRow : (hovering || isFocusedFolder || dropTargeted ? model.theme.hoverRow : Color.clear)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(isSelected ? model.theme.selectedRow : (hovering || isFocusedFolder || dropTargeted ? model.theme.hoverRow : Color.clear)))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .onTapGesture {
@@ -206,6 +242,11 @@ private struct TreeRow<Menu: View>: View {
     }
 }
 
+/// Diamond for diagrams, lines for markdown, as in the mockup.
+private func fileSymbol(_ url: URL) -> String {
+    DocumentKind(url: url) == .markdown ? "line.3.horizontal" : "diamond"
+}
+
 /// A tree row with a text field to name a new file or folder; an empty name drops it.
 private struct DraftRow: View {
     @EnvironmentObject var model: AppModel
@@ -220,7 +261,7 @@ private struct DraftRow: View {
         HStack(spacing: 8) {
             Color.clear.frame(width: 12, height: 1)
             if kind == .folder ? showFolderIcons : showFileIcons {
-                Image(systemName: kind == .folder ? "folder" : "doc.text").foregroundStyle(.secondary).frame(width: 16)
+                Image(systemName: kind == .folder ? "folder" : "diamond").foregroundStyle(.secondary).frame(width: 16)
             }
             TextField(kind == .folder ? "Folder name" : "File name", text: $name)
                 .textFieldStyle(.plain).focused($focused)
@@ -228,9 +269,9 @@ private struct DraftRow: View {
                 .onExitCommand { model.newItem = nil }
         }
         .font(.system(size: 13))
-        .padding(.vertical, 5)
+        .frame(height: 28)
         .padding(.leading, 8 + CGFloat(depth) * treeIndent).padding(.trailing, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(model.theme.hoverRow))
+        .background(RoundedRectangle(cornerRadius: 6).fill(model.theme.hoverRow))
         .onAppear { focused = true }
         .onChange(of: focused) { _, now in
             if !now && model.newItem != nil { model.commitNewItem(named: name) }

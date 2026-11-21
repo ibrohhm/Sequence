@@ -7,7 +7,7 @@ One session = one phase. Each phase: read feature doc, inspect frame (dark id, l
 
 - [x] **1. Theme tokens** — `App/Theme.swift`. Pull colors/radii/fonts from frames 01 (id 2) + 03 (id 300). Frame bg `#121214`/`#EDEDF0`, border `#2A2A2F`/`#D9D9DE`. Everything else depends on this.
 - [x] **2. Shell** — `RootView`, `IconRail`, `PageHeader`, `ChromeButtons`. Rail icons + badge, rounded panel cards, header with title/breadcrumb + Read/Split/Edit + Export. Frames 01/03. Doc: `shell.md`.
-- [ ] **3. Sidebar** — `SidebarView`. Vault switcher, "Jump to file ⌘P", Recent + Files sections. Frames 01/03. Doc: `sidebar.md`.
+- [x] **3. Sidebar** — `SidebarView`. Vault switcher, "Jump to file ⌘P", Recent + Files sections. Frames 01/03. Doc: `sidebar.md`.
 - [ ] **4. Editor + diagram pane** — `MainView`, `CodeEditor`, `DiagramWebView`. Status bar (render time, Ln/Col, ⌘S), zoom + Copy image pill. Frames 01/03. Docs: `editor.md`, `diagrams.md`.
 - [ ] **5. Tasks · From Slack** — `SlackTasksView`. Frames 02 (5716) / 04 (5905), sync-failed 16 (3251/3620). Restyle only. Doc: `slack-tasks.md`.
 - [ ] **6. Settings · Slack** — `SettingsView`, `SlackTagsEditorView`. Frames 05 (1494) / 06 (1640). Doc: `vaults.md`.

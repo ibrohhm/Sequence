@@ -25,6 +25,9 @@ private struct SequenceCommands: Commands {
             Button("PlantUML Playground") { model?.openPlayground(kind: .diagram) }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(model == nil)
             Button("Markdown Playground") { model?.openPlayground(kind: .markdown) }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(model == nil)
         }
+        CommandGroup(replacing: .printItem) {
+            Button("Jump to File") { model?.jumpToFile() }.keyboardShortcut("p").disabled(model?.rootFolder == nil)
+        }
         CommandGroup(replacing: .textEditing) {
             Button("Find in File") { model?.focusFind() }.keyboardShortcut("f").disabled(model?.session == nil)
         }

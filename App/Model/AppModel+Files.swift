@@ -26,6 +26,15 @@ extension AppModel {
         }
     }
 
+    /// Shows the sidebar and focuses its Jump to file field.
+    func jumpToFile() {
+        closePlayground()
+        showTasks = false
+        showFlows = false
+        showSidebar = true
+        searching = true
+    }
+
     func toggleSearch() {
         closePlayground()
         showTasks = false

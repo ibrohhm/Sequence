@@ -34,6 +34,7 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var sidebarFocus: URL?
     @Published var newItem: NewItem?
     @Published var expansion = FolderExpansion()
+    @Published var recent = RecentFiles()
     @Published var findQuery = ""
     @Published private(set) var findFocusTick = 0
     @Published private(set) var promptFocusTick = 0
@@ -195,6 +196,7 @@ enum ViewMode: String { case view, edit, editPreview }
             } else {
                 if let saved = modeBeforePlayground { mode = saved; modeBeforePlayground = nil }
                 if DocumentKind(url: url) == .markdown { mode = .view }
+                recordRecent(url)
             }
             defaults.set(url.path, forKey: "lastFile")
             scheduleRender(debounce: false)
