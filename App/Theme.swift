@@ -2,57 +2,57 @@ import SwiftUI
 import StudioCore
 import AppKit
 
-/// The two app themes. Dark follows VS Code's "Dark Modern" palette.
+/// The two app themes, from the sequence.figcraft mockups.
 enum Theme: String {
     case light, dark
 
     var colorScheme: ColorScheme { self == .dark ? .dark : .light }
     var toggled: Theme { self == .dark ? .light : .dark }
 
-    var editorBackground: NSColor { self == .dark ? NSColor(hex: 0x1F1F1F) : .textBackgroundColor }
-    var editorText: NSColor { self == .dark ? NSColor(hex: 0xCCCCCC) : .textColor }
-    var caret: NSColor { self == .dark ? NSColor(hex: 0xAEAFAD) : .textColor }
-    var directive: NSColor { self == .dark ? NSColor(hex: 0xC586C0) : .systemPurple }
-    var comment: NSColor { self == .dark ? NSColor(hex: 0x6A9955) : .systemGray }
-    var arrow: NSColor { self == .dark ? NSColor(hex: 0x569CD6) : .systemOrange }
+    var editorBackground: NSColor { self == .dark ? NSColor(hex: 0x161619) : NSColor(hex: 0xFAFAFB) }
+    var editorText: NSColor { self == .dark ? NSColor(hex: 0xD4D4DA) : NSColor(hex: 0x2E2E33) }
+    var caret: NSColor { self == .dark ? NSColor(hex: 0xECECEF) : NSColor(hex: 0x18181B) }
+    var directive: NSColor { self == .dark ? NSColor(hex: 0xB4A2E8) : NSColor(hex: 0x7A4BC4) }
+    var comment: NSColor { self == .dark ? NSColor(hex: 0x5E5E67) : NSColor(hex: 0xA1A1AA) }
+    var arrow: NSColor { self == .dark ? NSColor(hex: 0x7FB4CA) : NSColor(hex: 0x2B78A0) }
 
-    var frameNSColor: NSColor { self == .dark ? NSColor(hex: 0x141414) : NSColor(hex: 0xEFEFF1) }
+    var frameNSColor: NSColor { self == .dark ? NSColor(hex: 0x121214) : NSColor(hex: 0xEDEDF0) }
     var frameBackground: Color { Color(nsColor: frameNSColor) }
-    var panelBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x1F1F1F)) : .white }
-    var sidebarBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x181818)) : Color(nsColor: NSColor(hex: 0xFAFAFB)) }
-    var selectedRow: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x04395E)) : Color.primary.opacity(0.16) }
-    var hoverRow: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x2A2D2E)) : Color.primary.opacity(0.06) }
-    var border: Color { self == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.09) }
-    var accent: Color { Color(nsColor: NSColor(hex: 0xDB6510)) }
+    var panelBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x19191C)) : .white }
+    var sidebarBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x19191C)) : .white }
+    var selectedRow: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x2B2B31)) : Color(nsColor: NSColor(hex: 0xECECF0)) }
+    var hoverRow: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x222227)) : Color(nsColor: NSColor(hex: 0xF2F2F4)) }
+    var border: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x26262B)) : Color(nsColor: NSColor(hex: 0xE4E4E8)) }
+    var accent: Color { Color(nsColor: NSColor(hex: self == .dark ? 0xF0904A : 0xE2702A)) }
 
     // Board cards, columns, chips and tabs. Text colours keep 4.5:1 on their fills in both themes.
-    var columnBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x181818)) : Color(nsColor: NSColor(hex: 0xF4F4F5)) }
-    var cardBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x262626)) : .white }
-    var cardBorder: Color { self == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07) }
-    var cardBorderHover: Color { self == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.16) }
+    var columnBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x1C1C20)) : Color(nsColor: NSColor(hex: 0xF6F6F8)) }
+    var cardBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x1F1F23)) : .white }
+    var cardBorder: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x2A2A30)) : Color(nsColor: NSColor(hex: 0xE4E4E8)) }
+    var cardBorderHover: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x34343B)) : Color(nsColor: NSColor(hex: 0xD4D4DA)) }
     var cardShadow: Color { self == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.06) }
-    var chipFill: Color { self == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05) }
-    var chipText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC8C8C8)) : Color(nsColor: NSColor(hex: 0x4B4B50)) }
-    var attentionFill: Color { Color(nsColor: NSColor(hex: 0xDB6510)).opacity(self == .dark ? 0.20 : 0.12) }
-    var attentionText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xF4A868)) : Color(nsColor: NSColor(hex: 0xA64B0A)) }
-    /// Jira-style status lozenge colours: Todo neutral, In progress blue, Blocked red, Done green (other statuses count as Todo).
+    var chipFill: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x2A2A30)) : Color(nsColor: NSColor(hex: 0xF0F0F2)) }
+    var chipText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
+    var attentionFill: Color { accent.opacity(self == .dark ? 0.12 : 0.10) }
+    var attentionText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xF5A66B)) : Color(nsColor: NSColor(hex: 0xA9501A)) }
+    /// Status colours: Todo neutral, In progress blue, Blocked red, Done green (other statuses count as Todo).
     func statusColors(_ status: String) -> (fill: Color, text: Color) {
         let dark = self == .dark
         func pair(_ fill: UInt32, _ text: UInt32, _ light: UInt32, _ lightText: UInt32) -> (fill: Color, text: Color) {
             (Color(nsColor: NSColor(hex: dark ? fill : light)).opacity(dark ? 0.22 : 0.14), Color(nsColor: NSColor(hex: dark ? text : lightText)))
         }
         switch SlackColumns.canonical(status) {
-        case "In progress": return pair(0x4C9AFF, 0x85B8FF, 0x0052CC, 0x0747A6)
-        case "Blocked": return pair(0xF87462, 0xFF9C8F, 0xDE350B, 0xA32100)
-        case "Done": return pair(0x57D9A3, 0x79F2C0, 0x36B37E, 0x006644)
+        case "In progress": return pair(0x8CC4DE, 0x8CC4DE, 0x1F6A8F, 0x1F6A8F)
+        case "Blocked": return pair(0xFF9592, 0xFF9592, 0xB42318, 0xB42318)
+        case "Done": return pair(0x7DD3A3, 0x7DD3A3, 0x1E7A4A, 0x1E7A4A)
         default: return (chipFill, chipText)
         }
     }
-    var tabTrack: Color { self == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.05) }
+    var tabTrack: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x222227)) : Color(nsColor: NSColor(hex: 0xF2F2F4)) }
 
     static let cssVariables = """
-    :root, :root[data-theme="light"] { color-scheme: light; --fg:#1f2328; --bg:#fff; --muted:#59636e; --line:#d1d9e0; --code:#f6f8fa; --link:#0969da; --diagram-bg:#fff; }
-    :root[data-theme="dark"] { color-scheme: dark; --fg:#cccccc; --bg:#1f1f1f; --muted:#9d9d9d; --line:#3c3c3c; --code:#2b2b2b; --link:#4daafc; --diagram-bg:#fff; }
+    :root, :root[data-theme="light"] { color-scheme: light; --fg:#2e2e33; --bg:#fff; --muted:#65656e; --line:#e4e4e8; --code:#fafafb; --link:#2b78a0; --diagram-bg:#fff; }
+    :root[data-theme="dark"] { color-scheme: dark; --fg:#d4d4da; --bg:#19191c; --muted:#91919a; --line:#26262b; --code:#161619; --link:#7fb4ca; --diagram-bg:#fff; }
     """
 }
 
