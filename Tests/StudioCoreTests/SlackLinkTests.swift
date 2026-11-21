@@ -36,3 +36,24 @@ import Testing
         #expect(SlackLink.parse(text) == nil)
     }
 }
+
+@Suite struct SlackLinkInputTests {
+    @Test func blankIsEmpty() {
+        #expect(SlackLinkInput.classify("  \n") == .empty)
+    }
+
+    @Test func aMessageLinkIsAThread() throws {
+        let text = "https://amartha.slack.com/archives/C05PPOBOPS/p1732170811123456"
+        #expect(SlackLinkInput.classify(text) == .thread(try #require(SlackLink.parse(text))))
+    }
+
+    @Test(arguments: ["https://amartha.slack.com/archives/C05PPOBOPS", "https://amartha.slack.com/archives/C05PPOBOPS/"])
+    func aChannelLinkIsBlockedSoTheUserCopiesTheMessageLink(text: String) {
+        #expect(SlackLinkInput.classify(text) == .channel)
+    }
+
+    @Test(arguments: ["Read the docs", "https://go.dev/blog", "https://amartha.slack.com/archives/C05PPOBOPS/p12"])
+    func anythingElseIsNotAMessageLink(text: String) {
+        #expect(SlackLinkInput.classify(text) == .notMessage)
+    }
+}

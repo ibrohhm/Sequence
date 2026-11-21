@@ -53,3 +53,15 @@ private func tag(_ id: String, _ name: String) -> SlackTag {
         await #expect(throws: SlackSyncError.timedOut) { try await SlackSync(claude: exe, timeout: 0.3).run("p") }
     }
 }
+
+@Suite struct SlackSyncCancelTests {
+    @Test func cancellingTheTaskStopsTheCLIRightAway() async throws {
+        let (exe, _) = try stubClaude("cat >/dev/null; exec sleep 5")
+        let started = Date()
+        let run = Task { try await SlackSync(claude: exe).run("p") }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        run.cancel()
+        await #expect(throws: SlackSyncError.cancelled) { try await run.value }
+        #expect(Date().timeIntervalSince(started) < 3)
+    }
+}

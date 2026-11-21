@@ -11,7 +11,7 @@ One session = one phase. Each phase: read feature doc, inspect frame (dark id, l
 - [x] **4. Editor + diagram pane** — `MainView`, `CodeEditor`, `DiagramWebView`. Status bar (render time, Ln/Col, ⌘S), zoom + Copy image pill. Frames 01/03. Docs: `editor.md`, `diagrams.md`.
 - [x] **5. Tasks · From Slack** — `SlackTasksView`. Frames 02 (5716) / 04 (5905), sync-failed 16 (3251/3620). Restyle only. Doc: `slack-tasks.md`.
 - [x] **6. Settings · Slack** — `SettingsView`, `SlackTagsEditorView`. Frames 05 (1494) / 06 (1640). Doc: `vaults.md`.
-- [ ] **7. Hardening states** — frames 21–24 (6740, 6985, 7189, 7435): long text, sync states, offline, add-field validation. Apply to existing Tasks views.
+- [x] **7. Hardening states** — frames 21–24 (6740, 6985, 7189, 7435): long text, sync states, offline, add-field validation. Apply to existing Tasks views. Done: paging, add-field validation, duplicate link, cancel sync, offline, undo archive. Deferred: per-thread failures, read progress, sign-in expired (need sync to report them).
 
 ## New features (brainstorm + spec first, ~2 sessions each)
 

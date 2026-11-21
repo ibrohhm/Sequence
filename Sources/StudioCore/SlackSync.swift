@@ -1,7 +1,7 @@
 import Foundation
 
 public enum SlackSyncError: Error, Equatable {
-    case failed(String), timedOut
+    case failed(String), timedOut, cancelled
 }
 
 /// Runs the sync-slack-tasks skill through the Claude Code CLI in print mode.
@@ -32,9 +32,30 @@ public struct SlackSync {
         var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
     }
 
-    /// Sends the prompt on stdin and returns the CLI's trimmed reply.
-    public func run(_ prompt: String) async throws -> String {
+    private final class Runner: @unchecked Sendable {
         let process = Process()
+        private let lock = NSLock()
+        private var stopped = false
+        private var launched = false
+
+        func launch() throws {
+            lock.lock(); defer { lock.unlock() }
+            try process.run()
+            launched = true
+            if stopped { process.terminate() }
+        }
+
+        func stop() {
+            lock.lock(); defer { lock.unlock() }
+            stopped = true
+            if launched, process.isRunning { process.terminate() }
+        }
+    }
+
+    /// Sends the prompt on stdin and returns the CLI's trimmed reply. Cancelling the calling task stops the CLI.
+    public func run(_ prompt: String) async throws -> String {
+        let runner = Runner()
+        let process = runner.process
         process.executableURL = claude
         process.arguments = ["-p", "--allowedTools", "mcp__workbench__*,mcp__sequence-vaults__*,Skill",
                              "--disallowedTools", "mcp__claude_ai_Slack__*", "--no-session-persistence", "--model", model]
@@ -44,12 +65,13 @@ public struct SlackSync {
         process.standardOutput = stdout
         process.standardError = stderr
         let timeout = self.timeout
-        let output: (status: Int32, out: String, err: String, timedOut: Bool) = try await withCheckedThrowingContinuation { continuation in
+        let output: (status: Int32, out: String, err: String, timedOut: Bool) = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global().async {
                 signal(SIGPIPE, SIG_IGN)
                 let finished = DispatchSemaphore(value: 0)
                 process.terminationHandler = { _ in finished.signal() }
-                do { try process.run() } catch {
+                do { try runner.launch() } catch {
                     continuation.resume(throwing: error)
                     return
                 }
@@ -73,7 +95,9 @@ public struct SlackSync {
                 continuation.resume(returning: (process.terminationStatus, String(decoding: outData, as: UTF8.self),
                                                 String(decoding: errData, as: UTF8.self), timedOut.isSet))
             }
-        }
+            }
+        } onCancel: { runner.stop() }
+        if Task.isCancelled { throw SlackSyncError.cancelled }
         if output.timedOut { throw SlackSyncError.timedOut }
         if output.status != 0 {
             let message = output.err.trimmingCharacters(in: .whitespacesAndNewlines)

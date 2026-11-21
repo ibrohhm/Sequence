@@ -34,3 +34,19 @@ public struct SlackLink: Equatable {
         value.range(of: pattern, options: .regularExpression) != nil
     }
 }
+
+/// What the add field holds, so it can explain itself while the user types.
+public enum SlackLinkInput: Equatable {
+    case empty, thread(SlackLink), channel, notMessage
+
+    public static func classify(_ text: String) -> SlackLinkInput {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return .empty }
+        if let link = SlackLink.parse(trimmed) { return .thread(link) }
+        if let parts = URLComponents(string: trimmed), parts.scheme == "https", let host = parts.host, host.hasSuffix(".slack.com") {
+            let path = parts.path.split(separator: "/")
+            if path.count == 2, path[0] == "archives", path[1].range(of: "^[A-Z0-9]+$", options: .regularExpression) != nil { return .channel }
+        }
+        return .notMessage
+    }
+}

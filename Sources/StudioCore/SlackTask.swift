@@ -125,6 +125,16 @@ public enum SlackBoard {
         tasks.filter { tags.contains($0.tag) && !$0.archived }.count
     }
 
+    /// The card already tracking the link's thread in `tag`, archived or not.
+    public static func tracked(_ link: SlackLink, tag: String, in tasks: [SlackTask]) -> SlackTask? {
+        tasks.first { $0.tag == tag && $0.channelID == link.channelID && $0.threadTS == link.rootTS }
+    }
+
+    /// The first `limit` cards and how many more are hidden.
+    public static func page(_ tasks: [SlackTask], limit: Int) -> (shown: [SlackTask], hidden: Int) {
+        (Array(tasks.prefix(limit)), max(0, tasks.count - limit))
+    }
+
     private static func sorted(_ tasks: [SlackTask]) -> [SlackTask] {
         tasks.sorted { $0.activity != $1.activity ? $0.activity > $1.activity : $0.id < $1.id }
     }

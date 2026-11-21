@@ -52,3 +52,29 @@ import Testing
         #expect(task(lastReply: taggedStart - 40 * day, tagged: "2026-11-14").quietDays(now: taggedStart + 6 * day) == 6)
     }
 }
+
+@Suite struct SlackBoardHardeningTests {
+    func task(_ channel: String, _ ts: String, tag: String = "todo", archived: Bool = false, number: Int? = nil) -> SlackTask {
+        SlackTask(tag: tag, channelID: channel, threadTS: ts, permalink: "p", channelName: nil, snippet: nil, replies: nil,
+                  repliesAtTag: nil, lastReply: nil, tagged: "2026-01-01", synced: nil, status: "Todo", archived: archived, number: number)
+    }
+
+    @Test func trackedFindsTheSameThreadInTheTargetTagOnly() throws {
+        let link = try #require(SlackLink.parse("https://a.slack.com/archives/C1/p1732170811123456"))
+        let tasks = [task("C1", "1732170811.123456", tag: "review", number: 3), task("C1", "1732170811.123456", tag: "todo", number: 14)]
+        #expect(SlackBoard.tracked(link, tag: "todo", in: tasks)?.number == 14)
+        #expect(SlackBoard.tracked(link, tag: "bugs", in: tasks) == nil)
+    }
+
+    @Test func trackedKeysAReplyLinkToItsThreadRoot() throws {
+        let link = try #require(SlackLink.parse("https://a.slack.com/archives/C1/p1732170999000001?thread_ts=1732170811.123456"))
+        #expect(SlackBoard.tracked(link, tag: "todo", in: [task("C1", "1732170811.123456")]) != nil)
+    }
+
+    @Test func pageShowsUpToTheLimitAndCountsTheRestSoHugeColumnsStayCheap() {
+        let cards = (0..<25).map { task("C1", "\($0).1") }
+        let page = SlackBoard.page(cards, limit: 10)
+        #expect(page.shown.count == 10 && page.hidden == 15)
+        #expect(SlackBoard.page(cards, limit: 30).hidden == 0)
+    }
+}

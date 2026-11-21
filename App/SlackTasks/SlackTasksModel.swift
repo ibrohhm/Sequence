@@ -1,4 +1,5 @@
 import SwiftUI
+import Network
 import StudioCore
 
 /// Loads the Slack tasks database for the Tasks page and the list pages, and keeps it fresh while the board is open.
@@ -14,12 +15,18 @@ final class SlackTasksModel: ObservableObject {
     @Published var showArchived = false
     @Published var notice: String?
     @Published private(set) var syncing: Set<String> = []
+    @Published private(set) var online = true
+    /// The card just archived, while its Undo toast shows.
+    @Published private(set) var lastArchived: SlackTask?
 
     private var store: SlackTaskStore?
     private var lastVersion = -1
     private var polling: Task<Void, Never>?
     private var noticeClear: Task<Void, Never>?
     private var showingError = false
+    private var syncTasks: [String: Task<Void, Never>] = [:]
+    private var pathMonitor: NWPathMonitor?
+    private var undoClear: Task<Void, Never>?
 
     var isTasksPage: Bool { selectedPage == Self.tasksPage }
     var boardTags: [SlackTag] { tags.filter { $0.kind == .board } }
@@ -38,8 +45,18 @@ final class SlackTasksModel: ObservableObject {
 
     func tagName(_ id: String) -> String? { tags.first { $0.id == id }?.name }
 
+    /// The newest sync time across every tag.
+    var lastSynced: Date? { tags.compactMap { SlackBoard.lastSynced(tasks, tag: $0.id) }.max() }
+
     func start() {
         guard polling == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            Task { @MainActor in self?.online = up }
+        }
+        monitor.start(queue: .main)
+        pathMonitor = monitor
         openStore()
         reload()
         polling = Task { [weak self] in
@@ -53,6 +70,8 @@ final class SlackTasksModel: ObservableObject {
     func stop() {
         polling?.cancel()
         polling = nil
+        pathMonitor?.cancel()
+        pathMonitor = nil
     }
 
     func select(page: String) {
@@ -73,18 +92,21 @@ final class SlackTasksModel: ObservableObject {
         UserDefaults.standard.set(Array(collapsed.filter { live.contains($0) }).sorted(), forKey: "slackTagsCollapsed")
     }
 
-    func add(_ text: String) {
-        guard let link = SlackLink.parse(text) else { return say("That is not a Slack message link.") }
-        guard let target = isTasksPage ? addTag?.id : currentListTag?.id else { return say("Add a tag first.") }
-        guard openStore() else { return }
+    /// The tag the add field writes to on this page.
+    var addTargetID: String? { isTasksPage ? addTag?.id : currentListTag?.id }
+
+    /// Adds the thread to the add target; false when nothing was written, so the field keeps its text.
+    @discardableResult func add(_ link: SlackLink) -> Bool {
+        guard let target = addTargetID else { say("Add a tag first."); return false }
+        guard openStore() else { return false }
         do {
-            switch try store!.add(link, tag: target) {
-            case .added: break
-            case .exists: say("Already on this page.")
-            case .restored: say("Restored from archive.")
-            }
+            if try store!.add(link, tag: target) == .restored { say("Restored from archive.") }
             reload()
-        } catch { fail(error) }
+            return true
+        } catch {
+            fail(error)
+            return false
+        }
     }
 
     /// Changes a card's status. In a tag's section (`tag` given) a card from another tag is ignored.
@@ -107,18 +129,24 @@ final class SlackTasksModel: ObservableObject {
         runSync(SlackSync.taskPrompt(number: number), key: Self.syncKey(task: task.id), done: "Synced #\(number).")
     }
 
+    func cancelSync(key: String) { syncTasks[key]?.cancel() }
+
     private func runSync(_ prompt: String, key: String, done: String) {
         guard !syncing.contains(key) else { return }
+        guard online else { return say("You're offline. Sync when you're back online.") }
         guard let claude = try? ToolLocator(searchDirs: ToolLocator.claudeDirs).claude() else {
             return say("Claude Code was not found. Install it and sign in, then try again.", seconds: 12)
         }
         syncing.insert(key)
-        Task {
-            defer { syncing.remove(key) }
+        syncTasks[key] = Task {
+            defer { syncing.remove(key); syncTasks[key] = nil }
             do {
                 let reply = try await SlackSync(claude: claude).run(prompt)
                 reload()
                 say(reply.components(separatedBy: "\n").last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? done, seconds: 10)
+            } catch SlackSyncError.cancelled {
+                reload()
+                say("Sync cancelled.")
             } catch SlackSyncError.timedOut {
                 say("Sync took too long and was stopped.", seconds: 12)
             } catch SlackSyncError.failed(let message) {
@@ -129,7 +157,25 @@ final class SlackTasksModel: ObservableObject {
         }
     }
 
-    func archive(_ id: String) { write { try $0.setArchived(true, for: id) } }
+    /// Archives the card and offers Undo for a few seconds.
+    func archive(_ id: String) {
+        let card = tasks.first { $0.id == id }
+        write { try $0.setArchived(true, for: id) }
+        lastArchived = card
+        undoClear?.cancel()
+        undoClear = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            if !Task.isCancelled { self?.lastArchived = nil }
+        }
+    }
+
+    func undoArchive() {
+        guard let card = lastArchived else { return }
+        undoClear?.cancel()
+        lastArchived = nil
+        restore(card.id)
+    }
+
     func restore(_ id: String) { write { try $0.setArchived(false, for: id) } }
 
     private func write(_ change: (SlackTaskStore) throws -> Void) {
