@@ -19,8 +19,8 @@ public enum LibraryScanner {
     public static let markdownExtensions: Set<String> = ["md"]
     public static let extensions = diagramExtensions.union(markdownExtensions)
 
-    /// Returns the diagram and markdown files under `root`, with folders first and each group sorted A–Z ignoring case. A folder shows when it holds supported files or is empty; folders holding only other files are left out.
-    public static func scan(_ root: URL) throws -> [FileNode] {
+    /// Returns the diagram and markdown files under `root`, with folders first and each group sorted A–Z ignoring case. A folder shows when it holds supported files or is empty; folders holding only other files are left out. `CLAUDE.md` files are left out unless `showClaudeFiles`.
+    public static func scan(_ root: URL, showClaudeFiles: Bool = false) throws -> [FileNode] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
         let entries = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
         var folders: [FileNode] = []
@@ -29,10 +29,10 @@ public enum LibraryScanner {
             let values = try url.resourceValues(forKeys: Set(keys))
             if values.isDirectory == true {
                 if values.isSymbolicLink == true { continue }
-                let children = try scan(url)
+                let children = try scan(url, showClaudeFiles: showClaudeFiles)
                 let isEmpty = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]).isEmpty
                 if !children.isEmpty || isEmpty { folders.append(FileNode(id: url, name: url.lastPathComponent, isDirectory: true, children: children)) }
-            } else if extensions.contains(url.pathExtension.lowercased()) {
+            } else if extensions.contains(url.pathExtension.lowercased()), showClaudeFiles || url.lastPathComponent.lowercased() != "claude.md" {
                 files.append(FileNode(id: url, name: url.lastPathComponent, isDirectory: false))
             }
         }

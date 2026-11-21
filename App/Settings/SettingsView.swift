@@ -23,6 +23,7 @@ private struct GeneralSettings: View {
     @AppStorage("aiEditorEnabled") private var aiEnabled = true
     @AppStorage("showFolderIcons") private var showFolderIcons = true
     @AppStorage("showFileIcons") private var showFileIcons = true
+    @AppStorage("showClaudeFiles") private var showClaudeFiles = false
     @AppStorage("groupTasksByTag") private var groupTasksByTag = true
 
     var body: some View {
@@ -36,6 +37,7 @@ private struct GeneralSettings: View {
             Section("Sidebar") {
                 Toggle("Show folder icons", isOn: $showFolderIcons)
                 Toggle("Show file icons", isOn: $showFileIcons)
+                Toggle("Show CLAUDE.md files", isOn: $showClaudeFiles)
             }
             Section("Tasks") {
                 Toggle("Group tasks by tag", isOn: $groupTasksByTag)

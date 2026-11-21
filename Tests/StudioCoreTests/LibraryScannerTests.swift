@@ -21,6 +21,13 @@ private func touch(_ root: URL, _ path: String) throws {
         #expect(try LibraryScanner.scan(root).map(\.name) == ["a.puml", "b.wsd", "d.md"])
     }
 
+    @Test func scanHidesClaudeFilesUnlessAsked() throws {
+        let root = try tempRoot()
+        try touch(root, "CLAUDE.md"); try touch(root, "notes.md"); try touch(root, "agents/claude.md")
+        #expect(try LibraryScanner.scan(root).map(\.name) == ["notes.md"])
+        #expect(try LibraryScanner.scan(root, showClaudeFiles: true).map(\.name) == ["agents", "CLAUDE.md", "notes.md"])
+    }
+
     @Test func scanOmitsFoldersWithNoSupportedFiles() throws {
         let root = try tempRoot()
         try touch(root, "docs/readme.txt"); try touch(root, "flows/pay.puml")

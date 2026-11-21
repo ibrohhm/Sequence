@@ -75,7 +75,7 @@ extension AppModel {
 
     func rescan() {
         guard let rootFolder else { tree = []; return }
-        tree = (try? LibraryScanner.scan(rootFolder)) ?? []
+        tree = (try? LibraryScanner.scan(rootFolder, showClaudeFiles: showClaudeFiles)) ?? []
     }
 
     private func folderChanged() {

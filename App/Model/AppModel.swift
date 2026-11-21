@@ -66,6 +66,7 @@ enum ViewMode: String { case view, edit, editPreview }
     let store = VaultStore.shared
     private var vaultSub: AnyCancellable?
     private var defaultsSub: AnyCancellable?
+    private(set) var showClaudeFiles = false
 
     /// The model of the window the user last focused; the Settings window acts on it.
     static weak var active: AppModel?
@@ -85,9 +86,12 @@ enum ViewMode: String { case view, edit, editPreview }
     init(restoreSession: Bool = true) {
         playgroundKind = defaults.string(forKey: "playgroundKind") == "markdown" ? .markdown : .diagram
         theme = Theme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .light
+        showClaudeFiles = defaults.bool(forKey: "showClaudeFiles")
         defaultsSub = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).sink { [weak self] _ in
-            guard let self, let saved = Theme(rawValue: self.defaults.string(forKey: "theme") ?? ""), saved != self.theme else { return }
-            self.theme = saved
+            guard let self else { return }
+            if let saved = Theme(rawValue: self.defaults.string(forKey: "theme") ?? ""), saved != self.theme { self.theme = saved }
+            let showClaude = self.defaults.bool(forKey: "showClaudeFiles")
+            if showClaude != self.showClaudeFiles { self.showClaudeFiles = showClaude; self.rescan() }
         }
         vaultSub = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         resolveTools()
