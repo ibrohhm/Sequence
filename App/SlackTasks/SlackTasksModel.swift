@@ -20,6 +20,10 @@ final class SlackTasksModel: ObservableObject {
     @Published private(set) var lastArchived: SlackTask?
 
     private var store: SlackTaskStore?
+    /// Loads every tag's cards regardless of page (Home).
+    private let allTags: Bool
+
+    init(allTags: Bool = false) { self.allTags = allTags }
     private var lastVersion = -1
     private var polling: Task<Void, Never>?
     private var noticeClear: Task<Void, Never>?
@@ -215,7 +219,9 @@ final class SlackTasksModel: ObservableObject {
                 UserDefaults.standard.set(Self.tasksPage, forKey: "slackTagSelected")
             }
             tags = loaded
-            tasks = isTasksPage
+            tasks = allTags
+                ? try store.tasks(tags: loaded.map(\.id), includeArchived: true)
+                : isTasksPage
                 ? try store.tasks(tags: loaded.filter { $0.kind == .board }.map(\.id), includeArchived: true)
                 : try store.tasks(tag: selectedPage, includeArchived: true)
             lastVersion = version
