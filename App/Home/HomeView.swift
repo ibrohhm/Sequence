@@ -7,11 +7,24 @@ struct HomeView: View {
     @StateObject private var board = SlackTasksModel(allTags: true)
     @Environment(\.openSettings) private var openSettings
     @State private var edited: [URL] = []
+    @State private var pasted = ""
 
     private var files: [FileNode] { Self.files(in: model.tree) }
     private var boardTagIDs: Set<String> { Set(board.boardTags.map(\.id)) }
 
     var body: some View {
+        Group {
+            if files.isEmpty { emptyVault } else { home }
+        }
+        .onAppear {
+            board.start()
+            loadEdited()
+        }
+        .onDisappear { board.stop() }
+        .onChange(of: model.tree) { _, _ in loadEdited() }
+    }
+
+    private var home: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
@@ -31,12 +44,123 @@ struct HomeView: View {
             }
             .padding(.horizontal, 32).padding(.vertical, 28)
         }
-        .onAppear {
-            board.start()
-            loadEdited()
+    }
+
+    // MARK: Empty vault
+
+    private static let templates: [(file: String, title: String, subtitle: String)] = [
+        ("sequence-diagram.puml", "Sequence diagram", "Actors, calls and replies"),
+        ("service-flow.puml", "Service flow", "Request through gateway to DB"),
+        ("incident-notes.md", "Incident notes", "Timeline, cause, follow-ups"),
+        ("untitled.md", "Blank note", "Start from nothing"),
+    ]
+
+    private var emptyVault: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Welcome, your vault is ready").font(.system(size: 24, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+                Text(emptyLine).font(.system(size: 13)).foregroundStyle(model.theme.subtitleText)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "Start from a template")
+                HStack(spacing: 12) {
+                    ForEach(Self.templates, id: \.file) { template in
+                        TemplateCard(title: template.title, subtitle: template.subtitle, markdown: template.file.hasSuffix(".md")) { create(template.file) }
+                    }
+                }
+            }
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(title: "Continue")
+                    noFiles
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                Group {
+                    if board.tasks.isEmpty { firstTasks } else { tasksPanel }
+                }
+                .frame(width: 340, alignment: .topLeading)
+            }
         }
-        .onDisappear { board.stop() }
-        .onChange(of: model.tree) { _, _ in loadEdited() }
+        .padding(.horizontal, 32).padding(.vertical, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var emptyLine: String {
+        let path = (model.rootFolder?.path ?? "").replacingOccurrences(of: NSHomeDirectory(), with: "~")
+        var parts = [model.activeVault?.name ?? model.rootFolder?.lastPathComponent ?? "", "empty folder", path]
+        let need = HomeBoard.needsYou(board.tasks, boardTags: boardTagIDs, now: Date())
+        if need > 0 { parts.append(need == 1 ? "1 task needs you" : "\(need) tasks need you") }
+        return parts.joined(separator: "  ·  ")
+    }
+
+    private var noFiles: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "doc").font(.system(size: 15)).foregroundStyle(model.theme.segmentText)
+                .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 10).fill(model.theme.chipFill))
+            Text("No files yet").font(.system(size: 15, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+            Text("Files you open or edit show up here.\nPick a template above, or drop .puml and .md files into the folder.")
+                .font(.system(size: 13)).foregroundStyle(model.theme.strongText).multilineTextAlignment(.center)
+            HStack(spacing: 8) {
+                HomeOutlineButton(title: "New diagram", filled: true) { create("sequence-diagram.puml") }
+                HomeOutlineButton(title: "Open in Finder") {
+                    if let root = model.rootFolder { NSWorkspace.shared.activateFileViewerSelecting([root]) }
+                }
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, minHeight: 320)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.theme.cardBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+    }
+
+    /// Before any Slack card exists: paste a thread link, and how to set Slack up.
+    private var firstTasks: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Tasks")
+            TextField("Paste a Slack link…", text: $pasted)
+                .textFieldStyle(.plain).font(.system(size: 13))
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 8).fill(model.theme.tabTrack))
+                .onSubmit {
+                    guard case .thread(let link) = SlackLinkInput.classify(pasted), board.add(link, to: board.addTag?.id) else { return }
+                    pasted = ""
+                }
+            Text(pastedHint).font(.system(size: 12)).foregroundStyle(model.theme.subtitleText)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Slack is not set up yet").font(.system(size: 13, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+                Text("React to a Slack thread with an emoji and it shows up in Tasks with its next action.")
+                    .font(.system(size: 12)).foregroundStyle(model.theme.strongText).fixedSize(horizontal: false, vertical: true)
+                HomeOutlineButton(title: "Set up Slack") { openSettings(tab: .slack) }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.cardBackground))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(model.theme.cardBorder))
+            .padding(.top, 14)
+        }
+    }
+
+    private var pastedHint: String {
+        switch SlackLinkInput.classify(pasted) {
+        case .empty: return "Nothing due."
+        case .thread: return "Return adds this thread to \(board.addTag?.name ?? "To-do")."
+        case .channel: return "This links to a channel. Copy the message's link instead."
+        case .notMessage: return "Only Slack message links can be added here for now."
+        }
+    }
+
+    /// Writes a template into the vault root under a free name and opens it for editing.
+    private func create(_ template: String) {
+        guard let root = model.rootFolder else { return }
+        let url = root.appendingPathComponent(LibraryOperations.uniqueName(template, in: root))
+        do {
+            try AppResources.text("Templates/\(template)").write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            model.notice = "Could not create \(url.lastPathComponent): \(error.localizedDescription)"
+            return
+        }
+        model.rescan()
+        model.select(url)
+        model.mode = .edit
     }
 
     // MARK: Header
@@ -338,6 +462,36 @@ private struct ActionCard: View {
             .padding(14)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.cardBackground))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(hovering ? model.theme.cardBorderHover : model.theme.cardBorder))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+private struct TemplateCard: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    let subtitle: String
+    let markdown: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                PlaceholderArt(markdown: markdown).frame(height: 96).frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(model.theme.subtitleText)
+                }
+                .lineLimit(1)
+                .padding(12)
+            }
+            .frame(maxWidth: .infinity)
+            .background(model.theme.cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(hovering ? model.theme.cardBorderHover : model.theme.cardBorder))
             .contentShape(Rectangle())
         }

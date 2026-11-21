@@ -16,7 +16,7 @@ One session = one phase. Each phase: read feature doc, inspect frame (dark id, l
 ## New features (brainstorm + spec first, ~2 sessions each)
 
 - [ ] **8. Tasks unified + Mine + first run** — frames 20 (5342/5529), 09/10 (2592/2757), 15 (3204/3573). Local "Mine" tasks storage, task detail. Builds on phase 5. Doc: `slack-tasks.md`.
-- [ ] **9. Home + empty vault** — frames 07/08 (1814/2274), 14 (3102/3471). Recent files, vault stats. Doc: `shell.md`.
+- [x] **9. Home + empty vault** (spec/plan 2026-11-22-home; Mine row, overdue and typed tasks wait for 8a) — frames 07/08 (1814/2274), 14 (3102/3471). Recent files, vault stats. Doc: `shell.md`.
 - [ ] **10. Onboarding 1–3** — frames 11–13 (2938/2978/3032 + light 3307/3347/3401). First-run state, vault + Slack setup. Needs phase 9. Doc: `vaults.md`.
 - [ ] **11. Slack save as note + saved note** — frames 17/18 (3676/3874 + light 3963/4161). Doc: `slack-tasks.md`.
 

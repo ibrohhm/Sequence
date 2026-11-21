@@ -1,0 +1,13 @@
+@startuml
+participant Client
+participant Gateway
+participant Service
+database DB
+
+Client -> Gateway : POST /v1/resource
+Gateway -> Service : forward
+Service -> DB : write
+DB --> Service : ok
+Service --> Gateway : 200
+Gateway --> Client : 200
+@enduml

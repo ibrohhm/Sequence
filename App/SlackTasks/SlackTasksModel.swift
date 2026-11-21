@@ -100,8 +100,8 @@ final class SlackTasksModel: ObservableObject {
     var addTargetID: String? { isTasksPage ? addTag?.id : currentListTag?.id }
 
     /// Adds the thread to the add target; false when nothing was written, so the field keeps its text.
-    @discardableResult func add(_ link: SlackLink) -> Bool {
-        guard let target = addTargetID else { say("Add a tag first."); return false }
+    @discardableResult func add(_ link: SlackLink, to tag: String? = nil) -> Bool {
+        guard let target = tag ?? addTargetID else { say("Add a tag first."); return false }
         guard openStore() else { return false }
         do {
             if try store!.add(link, tag: target) == .restored { say("Restored from archive.") }
