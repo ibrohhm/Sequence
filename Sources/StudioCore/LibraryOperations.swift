@@ -4,6 +4,19 @@ public enum LibraryOperationError: Error, Equatable { case alreadyExists, invali
 
 public enum LibraryOperations {
     /// Creates a starter file, adding `.puml` when `named` has no supported extension.
+    /// `name` when no such file is in `folder`, else the name with " 2", " 3", … before the extension.
+    public static func uniqueName(_ name: String, in folder: URL) -> String {
+        let stem = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var candidate = name
+        var number = 2
+        while FileManager.default.fileExists(atPath: folder.appendingPathComponent(candidate).path) {
+            candidate = "\(stem) \(number)" + (ext.isEmpty ? "" : ".\(ext)")
+            number += 1
+        }
+        return candidate
+    }
+
     public static func createFile(named name: String, in folder: URL) throws -> URL {
         let trimmed = try validated(name)
         let fileName = LibraryScanner.extensions.contains((trimmed as NSString).pathExtension.lowercased()) ? trimmed : trimmed + ".puml"

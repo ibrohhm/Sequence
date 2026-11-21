@@ -9,6 +9,16 @@ private func tempFolder() throws -> URL {
 }
 
 @Suite struct LibraryOperationsTests {
+    /// A template must never overwrite an existing file of the same name.
+    @Test func uniqueNameAddsNumberWhenTaken() throws {
+        let folder = try tempFolder()
+        #expect(LibraryOperations.uniqueName("sequence-diagram.puml", in: folder) == "sequence-diagram.puml")
+        try "x".write(to: folder.appendingPathComponent("sequence-diagram.puml"), atomically: true, encoding: .utf8)
+        #expect(LibraryOperations.uniqueName("sequence-diagram.puml", in: folder) == "sequence-diagram 2.puml")
+        try "x".write(to: folder.appendingPathComponent("sequence-diagram 2.puml"), atomically: true, encoding: .utf8)
+        #expect(LibraryOperations.uniqueName("sequence-diagram.puml", in: folder) == "sequence-diagram 3.puml")
+    }
+
     @Test func createFileAppendsExtensionAndWritesStarter() throws {
         let folder = try tempFolder()
         let url = try LibraryOperations.createFile(named: "payment flow", in: folder)
