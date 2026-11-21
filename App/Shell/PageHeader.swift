@@ -18,7 +18,16 @@ struct PageHeader: View {
         guard let root = model.rootFolder else { return session.url.deletingLastPathComponent().lastPathComponent }
         let folder = session.url.deletingLastPathComponent().path
         let prefix = root.path + "/"
-        return folder.hasPrefix(prefix) ? root.lastPathComponent + "/" + String(folder.dropFirst(prefix.count)) : root.lastPathComponent
+        let path = folder.hasPrefix(prefix) ? root.lastPathComponent + "/" + String(folder.dropFirst(prefix.count)) : root.lastPathComponent
+        let kind = DocumentKind(url: session.url) == .markdown ? "Markdown" : "PlantUML"
+        return ([path, kind] + [edited].compactMap { $0 }).joined(separator: "  ·  ")
+    }
+
+    private var edited: String? {
+        guard let date = (try? session.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return "edited " + formatter.localizedString(for: date, relativeTo: Date())
     }
 
     var body: some View {
@@ -30,7 +39,7 @@ struct PageHeader: View {
                         if !model.inPlayground { DirtyDot(session: session) }
                     }
                     HStack(spacing: 4) {
-                        Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(subtitle).font(.system(size: 12)).foregroundStyle(model.theme.subtitleText).lineLimit(1)
                         if !model.inPlayground {
                             copyButton(symbol: "doc.on.doc", help: "Copy name", text: session.url.lastPathComponent)
                             copyButton(symbol: "link", help: "Copy path", text: session.url.path)
@@ -48,14 +57,12 @@ struct PageHeader: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    if model.canExportPDF {
-                        ChromeIconButton(symbol: "arrow.down.doc", help: "Export PDF…", size: 28, tip: .aboveTrailing) { model.exportPDF() }
-                    }
                     ModeSwitch()
+                    ExportMenu(kind: DocumentKind(url: session.url))
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 56)
+            .padding(.horizontal, 24)
+            .frame(height: 64)
             Rectangle().fill(model.theme.border).frame(height: 1)
         }
         .onChange(of: model.findQuery) { _, query in model.find(query) }
@@ -103,20 +110,51 @@ private struct DirtyDot: View {
     }
 }
 
+/// Read / Split / Edit segmented control.
 private struct ModeSwitch: View {
     @EnvironmentObject var model: AppModel
 
-    private let modes: [(mode: ViewMode, symbol: String, help: String)] = [
-        (.view, "eye", "View"),
-        (.edit, "pencil", "Edit"),
-        (.editPreview, "rectangle.split.2x1", "Edit with preview"),
-    ]
+    private let modes: [(mode: ViewMode, label: String)] = [(.view, "Read"), (.editPreview, "Split"), (.edit, "Edit")]
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(modes, id: \.symbol) { item in
-                ChromeIconButton(symbol: item.symbol, help: item.help, size: 28, selected: model.mode == item.mode, tip: .aboveTrailing) { model.mode = item.mode }
+        HStack(spacing: 2) {
+            ForEach(modes, id: \.label) { item in
+                let selected = model.mode == item.mode
+                Button { model.mode = item.mode } label: {
+                    Text(item.label).font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(selected ? model.theme.segmentTextSelected : model.theme.segmentText)
+                        .padding(.horizontal, 12).frame(height: 25)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? model.theme.segmentSelected : Color.clear)
+                            .shadow(color: selected ? model.theme.segmentShadow : .clear, radius: 1, y: 1))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 8).fill(model.theme.tabTrack))
+    }
+}
+
+/// Outlined Export button: SVG/PNG for diagrams, PDF for markdown.
+private struct ExportMenu: View {
+    @EnvironmentObject var model: AppModel
+    let kind: DocumentKind
+
+    var body: some View {
+        Menu {
+            if kind == .markdown {
+                Button("Export PDF…") { model.exportPDF() }
+            } else {
+                Button("Export SVG…") { model.exportSVG() }
+                Button("Export PNG…") { model.exportPNG() }
+            }
+        } label: {
+            Text("Export").font(.system(size: 12, weight: .medium)).foregroundStyle(model.theme.outlineText)
+                .padding(.horizontal, 14).frame(height: 31)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(model.theme.outlineStroke))
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }
 }

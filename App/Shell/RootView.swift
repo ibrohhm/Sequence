@@ -3,7 +3,7 @@ import StudioCore
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
-    @AppStorage("sidebarWidth") private var sidebarWidth = 236.0
+    @AppStorage("sidebarWidth") private var sidebarWidth = 256.0
     @AppStorage("aiEditorEnabled") private var aiEnabled = true
     @Environment(\.openSettings) private var openSettings
 

@@ -50,6 +50,18 @@ enum Theme: String {
     }
     var tabTrack: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x222227)) : Color(nsColor: NSColor(hex: 0xF2F2F4)) }
 
+    // Shell: rail icons, header subtitle, mode segments and outlined buttons.
+    var iconSelectedFill: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x26262B)) : Color(nsColor: NSColor(hex: 0xE4E4E8)) }
+    var iconActive: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xECECEF)) : Color(nsColor: NSColor(hex: 0x18181B)) }
+    var iconMuted: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x8B8B94)) : Color(nsColor: NSColor(hex: 0x71717A)) }
+    var subtitleText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x91919A)) : Color(nsColor: NSColor(hex: 0x65656E)) }
+    var segmentSelected: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x34343B)) : .white }
+    var segmentText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xABABB4)) : Color(nsColor: NSColor(hex: 0x4E4E57)) }
+    var segmentTextSelected: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xF4F4F6)) : Color(nsColor: NSColor(hex: 0x18181B)) }
+    var segmentShadow: Color { self == .dark ? .clear : Color.black.opacity(0.10) }
+    var outlineStroke: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x34343B)) : Color(nsColor: NSColor(hex: 0xD4D4DA)) }
+    var outlineText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
+
     static let cssVariables = """
     :root, :root[data-theme="light"] { color-scheme: light; --fg:#2e2e33; --bg:#fff; --muted:#65656e; --line:#e4e4e8; --code:#fafafb; --link:#2b78a0; --diagram-bg:#fff; }
     :root[data-theme="dark"] { color-scheme: dark; --fg:#d4d4da; --bg:#19191c; --muted:#91919a; --line:#26262b; --code:#161619; --link:#7fb4ca; --diagram-bg:#fff; }

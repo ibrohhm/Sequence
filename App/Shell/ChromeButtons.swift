@@ -74,9 +74,9 @@ struct ChromeIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: glyph))
-            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .foregroundStyle(selected || hovering ? model.theme.iconActive : model.theme.iconMuted)
             .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? model.theme.selectedRow : (hovering ? model.theme.hoverRow : Color.clear)))
+            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? model.theme.iconSelectedFill : (hovering ? model.theme.hoverRow : Color.clear)))
             .contentShape(Rectangle())
             .onHover { inside in
                 hovering = inside
@@ -127,8 +127,8 @@ struct IconRail: View {
             SettingsLink { ChromeIcon(symbol: "gearshape", help: "Settings (⌘,)", tip: .right) }
                 .buttonStyle(.plain)
         }
-        .padding(.vertical, 8)
-        .frame(width: 52)
+        .padding(.top, 8).padding(.bottom, 16)
+        .frame(width: 60)
     }
 
     private func showFiles() {
