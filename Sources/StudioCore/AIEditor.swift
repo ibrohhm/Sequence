@@ -24,6 +24,7 @@ public struct AIEditor {
             Reply with the complete updated PlantUML source and nothing else: no explanations, no commentary, no markdown fences.
             Keep @startuml and @enduml. Keep existing participants, names, order and styling unless the request changes them. Change as little as possible.
             Output valid PlantUML only. Never add remote !include lines or URLs.
+            When the request says red, use the color #FFAAAA, never the named color #red.
             If the request is unclear or cannot be done, reply with the source unchanged.
             """
         case .markdown:
@@ -33,6 +34,7 @@ public struct AIEditor {
             Keep the frontmatter, headings, wording and structure unless the request changes them. Change as little as possible.
             PlantUML diagrams are fenced blocks tagged plantuml; keep them valid, and write new diagrams as plantuml fenced blocks.
             Never add raw HTML, remote !include lines or URLs inside diagrams.
+            When the request says red, use the color #FFAAAA, never the named color #red.
             If the request is unclear or cannot be done, reply with the document unchanged.
             """
         }

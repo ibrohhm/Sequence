@@ -78,6 +78,13 @@ private func stubClaude(_ body: String) throws -> (exe: URL, dir: URL) {
         #expect(markdown.contains("markdown") && markdown.contains("no markdown fences around the whole document"))
     }
 
+    @Test func systemPromptsMapRedToTheTeamsSoftRed() {
+        for kind in [DocumentKind.diagram, .markdown] {
+            let prompt = AIEditor.systemPrompt(for: kind)
+            #expect(prompt.contains("#FFAAAA") && prompt.contains("#red"))
+        }
+    }
+
     @Test func claudeIsFoundInASearchDir() throws {
         let (exe, dir) = try stubClaude("exit 0")
         #expect(try ToolLocator(searchDirs: [dir]).claude().path == exe.path)
