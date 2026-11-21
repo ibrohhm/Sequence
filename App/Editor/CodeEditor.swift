@@ -7,6 +7,7 @@ struct CodeEditor: NSViewRepresentable {
     @EnvironmentObject var model: AppModel
     @Binding var text: String
     var highlightsPlantUML = true
+    var status: EditorStatus?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -24,7 +25,7 @@ struct CodeEditor: NSViewRepresentable {
         textView.string = text
         applyTheme(to: scroll, textView)
         Coordinator.highlight(textView, enabled: highlightsPlantUML, theme: model.theme)
-        scroll.verticalRulerView = LineNumberRuler(textView: textView)
+        scroll.verticalRulerView = LineNumberRuler(textView: textView, color: model.theme.gutterText)
         scroll.hasVerticalRuler = true
         scroll.rulersVisible = true
         return scroll
@@ -47,6 +48,7 @@ struct CodeEditor: NSViewRepresentable {
         textView.backgroundColor = theme.editorBackground
         textView.textColor = theme.editorText
         textView.insertionPointColor = theme.caret
+        (scroll.verticalRulerView as? LineNumberRuler)?.textColor = theme.gutterText
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -82,6 +84,11 @@ struct CodeEditor: NSViewRepresentable {
             Self.highlight(textView, enabled: parent.highlightsPlantUML, theme: parent.model.theme)
         }
 
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView, let status = parent.status else { return }
+            status.position = TextPosition.lineAndColumn(in: textView.string, utf16Offset: textView.selectedRange().location)
+        }
+
         static func highlight(_ textView: NSTextView, enabled: Bool, theme: Theme) {
             guard enabled else { return }
             guard let storage = textView.textStorage else { return }
@@ -106,9 +113,11 @@ struct CodeEditor: NSViewRepresentable {
 
 final class LineNumberRuler: NSRulerView {
     private weak var textView: NSTextView?
+    var textColor: NSColor { didSet { needsDisplay = true } }
 
-    init(textView: NSTextView) {
+    init(textView: NSTextView, color: NSColor) {
         self.textView = textView
+        self.textColor = color
         super.init(scrollView: textView.enclosingScrollView, orientation: .verticalRuler)
         clientView = textView
         ruleThickness = 40
@@ -123,7 +132,7 @@ final class LineNumberRuler: NSRulerView {
 
     override func drawHashMarksAndLabels(in rect: NSRect) {
         guard let textView, let layout = textView.layoutManager, let container = textView.textContainer else { return }
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: textColor]
         let visible = layout.glyphRange(forBoundingRect: textView.visibleRect, in: container)
         let string = textView.string as NSString
         var line = string.substring(to: layout.characterIndexForGlyph(at: visible.location)).components(separatedBy: "\n").count

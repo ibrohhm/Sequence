@@ -17,7 +17,7 @@ struct MainView: View {
         case .view:
             if isMarkdown { MarkdownPane(url: session.url) } else { DiagramPane() }
         case .edit:
-            CodeEditor(text: $session.text, highlightsPlantUML: !isMarkdown)
+            EditorPane(text: $session.text, highlightsPlantUML: !isMarkdown)
         case .editPreview:
             if isMarkdown { MarkdownEditPreview(session: session) } else { PlaygroundView(session: session) }
         }

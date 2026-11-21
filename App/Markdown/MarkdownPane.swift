@@ -16,7 +16,7 @@ struct MarkdownEditPreview: View {
 
     var body: some View {
         HSplitView {
-            CodeEditor(text: $session.text, highlightsPlantUML: false).frame(minWidth: 280)
+            EditorPane(text: $session.text, highlightsPlantUML: false).frame(minWidth: 280)
             MarkdownPane(url: session.url).frame(minWidth: 280)
         }
         .onChange(of: session.text) { _, _ in model.scheduleRender(debounce: true) }

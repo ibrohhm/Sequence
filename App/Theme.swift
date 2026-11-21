@@ -14,6 +14,7 @@ enum Theme: String {
     var caret: NSColor { self == .dark ? NSColor(hex: 0xECECEF) : NSColor(hex: 0x18181B) }
     var directive: NSColor { self == .dark ? NSColor(hex: 0xB4A2E8) : NSColor(hex: 0x7A4BC4) }
     var comment: NSColor { self == .dark ? NSColor(hex: 0x5E5E67) : NSColor(hex: 0xA1A1AA) }
+    var gutterText: NSColor { self == .dark ? NSColor(hex: 0x8B8B94) : NSColor(hex: 0x6B6B74) }
     var arrow: NSColor { self == .dark ? NSColor(hex: 0x7FB4CA) : NSColor(hex: 0x2B78A0) }
 
     var frameNSColor: NSColor { self == .dark ? NSColor(hex: 0x121214) : NSColor(hex: 0xEDEDF0) }
@@ -61,11 +62,12 @@ enum Theme: String {
     var segmentShadow: Color { self == .dark ? .clear : Color.black.opacity(0.10) }
     var outlineStroke: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x34343B)) : Color(nsColor: NSColor(hex: 0xD4D4DA)) }
     var rowText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
+    var pillFill: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x25252B)) : .white }
     var outlineText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
 
     static let cssVariables = """
-    :root, :root[data-theme="light"] { color-scheme: light; --fg:#2e2e33; --bg:#fff; --muted:#65656e; --line:#e4e4e8; --code:#fafafb; --link:#2b78a0; --diagram-bg:#fff; }
-    :root[data-theme="dark"] { color-scheme: dark; --fg:#d4d4da; --bg:#19191c; --muted:#91919a; --line:#26262b; --code:#161619; --link:#7fb4ca; --diagram-bg:#fff; }
+    :root, :root[data-theme="light"] { color-scheme: light; --fg:#2e2e33; --bg:#fff; --muted:#65656e; --line:#e4e4e8; --code:#fafafb; --link:#2b78a0; --diagram-bg:#fff; --canvas:#f7f7f9; }
+    :root[data-theme="dark"] { color-scheme: dark; --fg:#d4d4da; --bg:#19191c; --muted:#91919a; --line:#26262b; --code:#161619; --link:#7fb4ca; --diagram-bg:#fff; --canvas:#1b1b1f; }
     """
 }
 

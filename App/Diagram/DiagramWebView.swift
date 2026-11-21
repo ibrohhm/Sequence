@@ -8,6 +8,8 @@ final class DiagramWebView: WKWebView {
     var zoomsOnPinch = false
     /// Receives pinch magnification and the cursor in view points instead of the default handling.
     var onPinch: ((CGFloat, CGPoint) -> Void)?
+    /// Called after pinch zoom changes `pageZoom`.
+    var onZoomChange: ((CGFloat) -> Void)?
     private var finds: AnyCancellable?
 
     func listen(to requests: PassthroughSubject<FindRequest, Never>) {
@@ -24,6 +26,7 @@ final class DiagramWebView: WKWebView {
         if let onPinch { return onPinch(event.magnification, convert(event.locationInWindow, from: nil)) }
         guard zoomsOnPinch else { return super.magnify(with: event) }
         pageZoom = min(max(pageZoom * (1 + event.magnification), 0.2), 4)
+        onZoomChange?(pageZoom)
     }
 
     static func make() -> DiagramWebView {
@@ -47,8 +50,13 @@ final class DiagramWebView: WKWebView {
         menu.addItem(copyImage)
     }
 
-    @objc private func copyImage() {
-        callAsyncJavaScript("return await window.__sequenceCopy();", arguments: [:], in: nil, in: .page) { result in
+    @objc private func copyImage() { copy(script: "return await window.__sequenceCopy();") }
+
+    /// Copies the page's first diagram as a PNG, wherever the cursor is.
+    func copyDiagram() { copy(script: "window.__sequenceSvg = document.querySelector('svg'); return await window.__sequenceCopy();") }
+
+    private func copy(script: String) {
+        callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
             guard case .success(let value) = result,
                   let base64 = value as? String,
                   let data = Data(base64Encoded: base64),

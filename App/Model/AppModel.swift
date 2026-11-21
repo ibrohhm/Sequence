@@ -35,6 +35,7 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var newItem: NewItem?
     @Published var expansion = FolderExpansion()
     @Published var recent = RecentFiles()
+    @Published var renderMillis: Int?
     @Published var findQuery = ""
     @Published private(set) var findFocusTick = 0
     @Published private(set) var promptFocusTick = 0
@@ -186,6 +187,7 @@ enum ViewMode: String { case view, edit, editPreview }
             aiError = nil
             aiUndoText = nil
             lastSVG = nil
+            renderMillis = nil
             markdownPreview = nil
             renderError = nil
             if Playground.contains(url, in: playgroundDirectory) {
@@ -220,11 +222,16 @@ enum ViewMode: String { case view, edit, editPreview }
             if debounce { try? await Task.sleep(for: .milliseconds(300)) }
             if Task.isCancelled { return }
             self?.isRendering = true
+            let start = ContinuousClock.now
             let result = await renderer.render(source, baseDirectory: base)
             guard let self, !Task.isCancelled else { return }
             isRendering = false
             switch result {
-            case .svg(let data): lastSVG = data; renderError = nil
+            case .svg(let data):
+                lastSVG = data
+                renderError = nil
+                let elapsed = ContinuousClock.now - start
+                renderMillis = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
             case .failure(let message): renderError = message
             case .superseded: break
             }
