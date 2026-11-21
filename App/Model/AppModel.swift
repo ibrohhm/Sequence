@@ -16,6 +16,7 @@ enum NewItemKind { case file, folder }
 struct NewItem: Equatable {
     let kind: NewItemKind
     let parent: URL
+    var initialName: String? = nil
 }
 
 enum ViewMode: String { case view, edit, editPreview }
@@ -28,6 +29,7 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var mode: ViewMode = .view
     @Published var showSidebar = true
     @Published var showTasks = false
+    @Published var showHome = false
     @Published var showFlows = false
     @Published var query = ""
     @Published var searching = false
@@ -99,9 +101,6 @@ enum ViewMode: String { case view, edit, editPreview }
         resolveTools()
         if restoreSession, let path = defaults.string(forKey: "rootFolder"), FileManager.default.fileExists(atPath: path) {
             openRoot(URL(fileURLWithPath: path))
-            if let file = defaults.string(forKey: "lastFile"), FileManager.default.fileExists(atPath: file) {
-                select(URL(fileURLWithPath: file))
-            }
         }
     }
 
@@ -158,6 +157,7 @@ enum ViewMode: String { case view, edit, editPreview }
         guard let url, LibraryScanner.extensions.contains(url.pathExtension.lowercased()) else { return }
         showTasks = false
         showFlows = false
+        showHome = false
         if inPlayground, session?.isDirty == true { save() }
         if let current = session, current.isDirty, current.url != url {
             pendingSelection = url
@@ -326,13 +326,23 @@ enum ViewMode: String { case view, edit, editPreview }
     func openTasks() {
         if inPlayground { closePlayground() }
         showFlows = false
+        showHome = false
         showTasks = true
+    }
+
+    /// Shows the Home page in place of the file detail.
+    func openHome() {
+        if inPlayground { closePlayground() }
+        showTasks = false
+        showFlows = false
+        showHome = true
     }
 
     /// Shows the Flows page in place of the file detail.
     func openFlows() {
         if inPlayground { closePlayground() }
         showTasks = false
+        showHome = false
         showFlows = true
     }
 

@@ -12,6 +12,7 @@ extension AppModel {
     func openPlayground(kind: DocumentKind? = nil) {
         showTasks = false
         showFlows = false
+        showHome = false
         guard let url = try? Playground.ensureFile(for: kind ?? playgroundKind, in: playgroundDirectory) else {
             notice = "Could not open the playground."
             return

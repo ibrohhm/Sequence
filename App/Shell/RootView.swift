@@ -53,7 +53,7 @@ struct RootView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        if model.showTasks { SlackTasksView() } else if model.showFlows { FlowsView() } else { fileDetail }
+        if model.showTasks { SlackTasksView() } else if model.showFlows { FlowsView() } else if model.showHome { HomeView() } else { fileDetail }
     }
 
     private var fileDetail: some View {

@@ -47,6 +47,9 @@ extension AppModel {
         store.activePath = url.standardizedFileURL.path
         session = nil
         selection = nil
+        showTasks = false
+        showFlows = false
+        showHome = true
         rescan()
         watcher?.stop()
         watcher = FolderWatcher(root: url) { [weak self] in

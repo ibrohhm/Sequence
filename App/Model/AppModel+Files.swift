@@ -3,8 +3,8 @@ import StudioCore
 
 extension AppModel {
 
-    /// Starts naming a new file or folder in `folder`, else in the focused folder, else in the root.
-    func beginNew(_ kind: NewItemKind, in folder: URL? = nil) {
+    /// Starts naming a new file or folder in `folder`, else in the focused folder, else in the root. Home stays shown while naming.
+    func beginNew(_ kind: NewItemKind, in folder: URL? = nil, initialName: String? = nil) {
         guard let rootFolder else { notice = "Add a vault first."; return }
         closePlayground()
         showTasks = false
@@ -12,7 +12,7 @@ extension AppModel {
         showSidebar = true
         searching = false
         query = ""
-        newItem = NewItem(kind: kind, parent: folder ?? LibraryOperations.targetFolder(for: sidebarFocus, root: rootFolder))
+        newItem = NewItem(kind: kind, parent: folder ?? LibraryOperations.targetFolder(for: sidebarFocus, root: rootFolder), initialName: initialName)
     }
 
     /// Creates the item being named, or drops it when the name is empty.

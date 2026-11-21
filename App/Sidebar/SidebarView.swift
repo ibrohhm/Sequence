@@ -272,7 +272,10 @@ private struct DraftRow: View {
         .frame(height: 28)
         .padding(.leading, 8 + CGFloat(depth) * treeIndent).padding(.trailing, 8)
         .background(RoundedRectangle(cornerRadius: 6).fill(model.theme.hoverRow))
-        .onAppear { focused = true }
+        .onAppear {
+            name = model.newItem?.initialName ?? ""
+            focused = true
+        }
         .onChange(of: focused) { _, now in
             if !now && model.newItem != nil { model.commitNewItem(named: name) }
         }

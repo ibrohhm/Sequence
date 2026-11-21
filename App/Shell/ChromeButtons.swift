@@ -101,9 +101,10 @@ struct IconRail: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ChromeIconButton(symbol: "folder", help: "Files (⌘⌃S)", selected: !model.inPlayground && !model.showTasks && !model.showFlows && model.showSidebar, tip: .right) { showFiles() }
+            ChromeIconButton(symbol: "house", help: "Home", selected: model.showHome, tip: .right) { model.openHome() }
+            ChromeIconButton(symbol: "folder", help: "Files (⌘⌃S)", selected: !model.inPlayground && !model.showTasks && !model.showFlows && !model.showHome && model.showSidebar, tip: .right) { showFiles() }
                 .keyboardShortcut("s", modifiers: [.command, .control])
-            ChromeIconButton(symbol: "magnifyingglass", help: "Search files", selected: model.searching && model.showSidebar && !model.inPlayground && !model.showTasks && !model.showFlows, tip: .right) {
+            ChromeIconButton(symbol: "magnifyingglass", help: "Search files", selected: model.searching && model.showSidebar && !model.inPlayground && !model.showTasks && !model.showFlows && !model.showHome, tip: .right) {
                 model.toggleSearch()
             }
             ChromeIconButton(symbol: "flowchart", help: "PlantUML playground (⌘⇧P)", selected: model.inPlayground && model.playgroundKind == .diagram, tip: .right) {
@@ -132,9 +133,10 @@ struct IconRail: View {
     }
 
     private func showFiles() {
-        if model.showTasks || model.showFlows {
+        if model.showTasks || model.showFlows || model.showHome {
             model.showTasks = false
             model.showFlows = false
+            model.showHome = false
             model.showSidebar = true
         } else if model.inPlayground {
             model.closePlayground()
