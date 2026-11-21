@@ -1,25 +1,24 @@
 import SwiftUI
 import StudioCore
 
-/// The Tasks page (every board tag as a section, or all merged into one board) and one page per list tag.
+/// The Tasks page (every board tag as a section, or all merged into one board), one page per list tag, and Archived.
 struct SlackTasksView: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var board = SlackTasksModel()
     @Environment(\.openWindow) private var openWindow
     @AppStorage("groupTasksByTag") private var grouped = true
     @State private var link = ""
+    @FocusState private var linkFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 14) {
             titleBar
-            tabBar
-            if let notice = board.notice {
-                Text(notice).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.vertical, 8).background(model.theme.attentionFill)
-            }
-            if board.tasks.isEmpty {
-                Text(emptyText).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let notice = board.notice { noticeBanner(notice) }
+            if !board.showArchived { addField }
+            if board.showArchived {
+                ScrollView { archived }
+            } else if board.tasks.isEmpty {
+                emptyState
             } else {
                 ScrollView {
                     if board.isTasksPage {
@@ -27,10 +26,11 @@ struct SlackTasksView: View {
                     } else {
                         listPage
                     }
-                    if board.showArchived { archived }
                 }
             }
         }
+        .padding(.horizontal, 24).padding(.vertical, 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { board.start() }
         .onDisappear { board.stop() }
     }
@@ -38,61 +38,79 @@ struct SlackTasksView: View {
     // MARK: Header
 
     private var titleBar: some View {
-        HStack(spacing: 10) {
-            Text(board.isTasksPage ? "Tasks" : (board.currentListTag?.name ?? "Tasks")).font(.system(size: 15, weight: .semibold))
-            Spacer(minLength: 0)
-            if board.isTasksPage, let target = board.addTag {
-                Menu {
-                    ForEach(board.boardTags) { tag in Button(tag.name) { board.setAddTag(tag.id) } }
-                } label: {
-                    Text("Add to \(target.name)").font(.system(size: 12))
-                }
-                .menuStyle(.borderlessButton).fixedSize()
-            }
-            TextField("Paste a Slack link", text: $link)
-                .textFieldStyle(.plain).font(.system(size: 13))
-                .padding(.horizontal, 10).padding(.vertical, 6).frame(width: 240)
-                .background(RoundedRectangle(cornerRadius: 8).fill(model.theme.chipFill))
-                .onSubmit(addLink)
-            ChromeIconButton(symbol: "plus", help: "Add to this page", size: 28, tip: .belowTrailing, action: addLink)
-            if let tags = titleSyncTags {
-                syncButton(key: tags.key, help: tags.help, size: 28, glyph: 15) { board.sync(tags: tags.tags, key: tags.key) }
-            }
-            Toggle("Archived", isOn: $board.showArchived).toggleStyle(.switch).controlSize(.small).font(.system(size: 12))
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 56)
-        .overlay(alignment: .bottom) { Rectangle().fill(model.theme.border).frame(height: 1) }
-    }
-
-    /// The page-level sync: a list page's own tag, or every board tag when the Tasks page is merged (split mode syncs per section).
-    private var titleSyncTags: (tags: [SlackTag], key: String, help: String)? {
-        if let list = board.currentListTag { return ([list], SlackTasksModel.syncKey(tag: list.id), "Sync \(list.name)") }
-        if board.isTasksPage, !grouped, !board.boardTags.isEmpty { return (board.boardTags, "tag:*", "Sync all tasks") }
-        return nil
-    }
-
-    @ViewBuilder private func syncButton(key: String, help: String, size: CGFloat, glyph: CGFloat, action: @escaping () -> Void) -> some View {
-        if board.syncing.contains(key) {
-            ProgressView().controlSize(.small).frame(width: size, height: size).help("Syncing…")
-        } else {
-            ChromeIconButton(symbol: "arrow.triangle.2.circlepath", help: help, size: size, glyph: glyph, tip: .aboveTrailing, action: action)
-        }
-    }
-
-    private var tabBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 16) {
+            Text("Tasks").font(.system(size: 20, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
             HStack(spacing: 2) {
                 ForEach(board.pages, id: \.id) { page in
-                    TagTab(name: page.title, selected: page.id == board.selectedPage) { board.select(page: page.id) }
+                    PageTab(name: page.title, count: count(page: page.id), selected: !board.showArchived && page.id == board.selectedPage) {
+                        board.showArchived = false
+                        board.select(page: page.id)
+                    }
                 }
+                PageTab(name: "Archived", count: nil, selected: board.showArchived) { board.showArchived = true }
             }
             .padding(3)
-            .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.tabTrack))
-            Button("Edit tags…") { openWindow(id: "slack-tags") }.controlSize(.small)
+            .background(RoundedRectangle(cornerRadius: 8).fill(model.theme.tabTrack))
+            Spacer(minLength: 0)
+            let sync = headerSync
+            OutlineButton(title: sync.title, symbol: "arrow.clockwise", busy: board.syncing.contains(sync.key)) {
+                board.sync(tags: sync.tags, key: sync.key)
+            }
+            .disabled(sync.tags.isEmpty)
+            OutlineButton(title: "Edit tags…") { openWindow(id: "slack-tags") }
+        }
+    }
+
+    /// A list page syncs its own tag; the Tasks and Archived pages sync every tag.
+    private var headerSync: (tags: [SlackTag], key: String, title: String) {
+        if let list = board.currentListTag, !board.showArchived { return ([list], SlackTasksModel.syncKey(tag: list.id), "Sync \(list.name)") }
+        return (board.tags, "tag:*", "Sync all Slack tags")
+    }
+
+    private func count(page: String) -> Int {
+        let ids = page == SlackTasksModel.tasksPage ? Set(board.boardTags.map(\.id)) : [page]
+        return SlackBoard.activeCount(board.tasks, tags: ids)
+    }
+
+    private func noticeBanner(_ text: String) -> some View {
+        HStack(spacing: 12) {
+            Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(model.theme.attentionText)
+            Text(text).font(.system(size: 12)).foregroundStyle(model.theme.segmentTextSelected).textSelection(.enabled)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16).padding(.top, 14)
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.attentionFill))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(model.theme.accent.opacity(0.4)))
+    }
+
+    private var addField: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 10) {
+                Text("+").font(.system(size: 16, weight: .medium)).foregroundStyle(model.theme.segmentText)
+                TextField(board.currentListTag.map { "Paste a Slack link to add to \($0.name)" } ?? "Paste a Slack link", text: $link)
+                    .textFieldStyle(.plain).font(.system(size: 14)).focused($linkFocused)
+                    .onSubmit(addLink)
+                if board.isTasksPage, let target = board.addTag {
+                    Menu {
+                        ForEach(board.boardTags) { tag in Button(tag.name) { board.setAddTag(tag.id) } }
+                    } label: {
+                        Text("Add to  \(target.name)  ⌄").font(.system(size: 11, weight: .medium)).foregroundStyle(model.theme.strongText)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(model.theme.tabTrack))
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                }
+                Button(action: addLink) { Text("⏎").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.theme.segmentText) }
+                    .buttonStyle(.plain).help("Add")
+            }
+            Text("Paste a Slack link to track that thread. It is added right away, without a sync.")
+                .font(.system(size: 11)).foregroundStyle(model.theme.subtitleText).padding(.leading, 24)
+        }
+        .padding(.leading, 14).padding(.trailing, 12).padding(.top, 10).padding(.bottom, 9)
+        .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(linkFocused ? model.theme.subtitleText : model.theme.cardBorder))
+        .contentShape(Rectangle())
+        .onTapGesture { linkFocused = true }
     }
 
     private func addLink() {
@@ -105,7 +123,7 @@ struct SlackTasksView: View {
 
     /// Each board tag is a collapsible section with its own four columns.
     private var sectionsPage: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 14) {
             ForEach(board.sections, id: \.tag.id) { section in
                 VStack(alignment: .leading, spacing: 10) {
                     sectionHeader(section.tag, count: section.columns.reduce(0) { $0 + $1.tasks.count })
@@ -115,18 +133,17 @@ struct SlackTasksView: View {
                 }
             }
         }
-        .padding(16)
     }
 
     /// Every board tag's cards in one set of four columns.
     private var mergedPage: some View {
-        columnsRow(board.mergedColumns, section: nil).padding(16)
+        columnsRow(board.mergedColumns, section: nil)
     }
 
     private func columnsRow(_ columns: [(name: String, tasks: [SlackTask])], section: String?) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            ForEach(Array(columns.enumerated()), id: \.element.name) { index, column in
-                BoardColumn(name: column.name, icon: columnIcon(index, of: columns.count), count: column.tasks.count,
+            ForEach(columns, id: \.name) { column in
+                BoardColumn(name: column.name, count: column.tasks.count,
                             onDrop: { ids in drop(ids, on: column.name, section: section) }) {
                     ForEach(column.tasks) { card($0, list: false) }
                 }
@@ -136,58 +153,77 @@ struct SlackTasksView: View {
 
     private func sectionHeader(_ tag: SlackTag, count: Int) -> some View {
         let isCollapsed = board.collapsed.contains(tag.id)
-        return HStack(spacing: 8) {
+        let key = SlackTasksModel.syncKey(tag: tag.id)
+        let newReplies = SlackBoard.newReplies(board.tasks, tag: tag.id)
+        return HStack(spacing: 10) {
             Button { board.toggleCollapsed(tag.id) } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Image(systemName: isCollapsed ? "chevron.right" : "chevron.down").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary).frame(width: 12)
-                    Text(tag.name).font(.system(size: 14, weight: .semibold))
-                    CountChip(count: count)
+                        .foregroundStyle(model.theme.segmentText).frame(width: 12)
+                    Text(sectionTitle(tag)).font(.system(size: 14, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+                    Text("\(count)").font(.system(size: 13, weight: .medium)).foregroundStyle(model.theme.subtitleText)
+                    Chip(text: "Slack")
+                    Text(sectionMeta(tag)).font(.system(size: 12)).foregroundStyle(model.theme.subtitleText).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(tag.name), \(count) tasks, \(isCollapsed ? "collapsed" : "expanded")")
-            let key = SlackTasksModel.syncKey(tag: tag.id)
-            syncButton(key: key, help: "Sync \(tag.name)", size: 24, glyph: 13) { board.sync(tags: [tag], key: key) }
+            if newReplies > 0 { Chip(text: "\(newReplies) new", attention: true) }
+            OutlineButton(title: "Sync \(tag.name)", symbol: "arrow.clockwise", busy: board.syncing.contains(key)) {
+                board.sync(tags: [tag], key: key)
+            }
         }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.columnBackground))
+    }
+
+    /// The tag name, led by its first reaction's emoji when it has a glyph.
+    private func sectionTitle(_ tag: SlackTag) -> String {
+        guard let first = tag.reactions.first, let glyph = SlackEmoji.glyph(for: first) else { return tag.name }
+        return glyph + "  " + tag.name
+    }
+
+    private func sectionMeta(_ tag: SlackTag) -> String {
+        let synced = SlackBoard.lastSynced(board.tasks, tag: tag.id)
+            .map { "synced " + RelativeDateTimeFormatter.abbreviated.localizedString(for: $0, relativeTo: Date()) } ?? "never synced"
+        return [SlackBoard.source(of: tag), synced].filter { !$0.isEmpty }.joined(separator: "  ·  ")
     }
 
     private var listPage: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             ForEach(board.listCards) { card($0, list: true) }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 14).fill(model.theme.columnBackground))
-        .padding(16).frame(maxWidth: 720).frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.columnBackground))
+        .frame(maxWidth: 720).frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private var archived: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Archived").font(.system(size: 13, weight: .medium)).padding(.horizontal, 2)
+            if board.archivedTasks.isEmpty {
+                Text("Nothing archived.").font(.system(size: 13)).foregroundStyle(model.theme.subtitleText).padding(.vertical, 8)
+            }
             ForEach(board.archivedTasks) { task in
                 HStack(spacing: 10) {
-                    if let number = task.number { Text("#\(number)").font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.secondary) }
-                    if board.isTasksPage {
-                        Chip(text: SlackColumns.canonical(task.status) ?? SlackColumns.all[0], colors: model.theme.statusColors(task.status))
-                        Chip(text: board.tagName(task.tag) ?? task.tag)
+                    if let number = task.number {
+                        Text("#\(number)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(model.theme.subtitleText)
                     }
-                    Text(TaskCard.channelLabel(task)).font(.system(size: 12)).foregroundStyle(.secondary)
-                    Text(TaskCard.title(task)).font(.system(size: 13)).lineLimit(1)
+                    Chip(text: SlackColumns.canonical(task.status) ?? SlackColumns.all[0], colors: model.theme.statusColors(task.status))
+                    Chip(text: board.tagName(task.tag) ?? task.tag)
+                    Text(TaskCard.channelLabel(task)).font(.system(size: 11)).foregroundStyle(model.theme.subtitleText)
+                    Text(TaskCard.title(task)).font(.system(size: 13, weight: .medium)).foregroundStyle(model.theme.segmentTextSelected).lineLimit(1)
                         .strikethrough(SlackColumns.canonical(task.status) == SlackColumns.done)
                     Spacer(minLength: 0)
-                    ChromeIconButton(symbol: "arrow.up.right.square", help: "Open in Slack", size: 24, glyph: 13, tip: .aboveTrailing) {
-                        if let url = URL(string: task.permalink) { NSWorkspace.shared.open(url) }
-                    }
-                    Button("Restore") { board.restore(task.id) }.controlSize(.small)
+                    OpenLink(permalink: task.permalink)
+                    OutlineButton(title: "Restore") { board.restore(task.id) }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.cardBackground))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(model.theme.cardBorder))
+                .background(RoundedRectangle(cornerRadius: 9).fill(model.theme.cardBackground))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(model.theme.cardBorder))
             }
         }
-        .padding(.horizontal, 16).padding(.bottom, 16)
     }
 
     private func card(_ task: SlackTask, list: Bool) -> some View {
@@ -201,11 +237,18 @@ struct SlackTasksView: View {
         return !ids.isEmpty
     }
 
-    /// Dashed circle for the first column, a check for the last, a half circle between.
-    private func columnIcon(_ index: Int, of count: Int) -> String {
-        if index == 0 { return "circle.dashed" }
-        if index == count - 1 { return "checkmark.circle" }
-        return "circle.lefthalf.filled"
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "checklist").font(.system(size: 15)).foregroundStyle(model.theme.segmentText)
+                .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 10).fill(model.theme.chipFill))
+            Text(board.currentListTag.map { "Nothing in \($0.name) yet" } ?? "No tasks yet")
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+            Text(emptyText).font(.system(size: 13)).foregroundStyle(model.theme.strongText).multilineTextAlignment(.center).frame(maxWidth: 420)
+            Text("Or paste a Slack link above to add one thread right away.").font(.system(size: 12)).foregroundStyle(model.theme.subtitleText)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.theme.cardBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
     }
 
     private var emptyText: String {
@@ -214,62 +257,110 @@ struct SlackTasksView: View {
             if !list.reactions.isEmpty { parts.append("React with \(list.reactions.map { ":\($0):" }.joined(separator: " ")) on a Slack message") }
             if list.slackList == .saved { parts.append("save a message in Slack") }
             let how = parts.isEmpty ? "Add this tag's emoji in Edit tags" : parts.joined(separator: " or ")
-            return "Nothing here yet. \(how), then tell Claude \"sync the \(list.name) tag\"."
+            return "\(how), then press Sync \(list.name)."
         }
-        return "No tasks yet. Tag a Slack thread with one of your task emoji (see Edit tags…) or paste a link above, then tell Claude \"sync my Slack tasks\"."
+        return "Tag a Slack thread with one of your task emoji (see Edit tags…), then press Sync all Slack tags. Claude reads each thread and adds a card with the next action."
     }
 }
 
 // MARK: Pieces
 
-private struct TagTab: View {
+private struct PageTab: View {
     @EnvironmentObject var model: AppModel
     let name: String
+    let count: Int?
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(name)
-                .font(.system(size: 13, weight: selected ? .medium : .regular))
-                .foregroundStyle(selected ? Color.primary : Color.secondary)
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background {
-                    if selected {
-                        RoundedRectangle(cornerRadius: 8).fill(model.theme.cardBackground)
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(model.theme.cardBorder))
-                            .shadow(color: model.theme.cardShadow, radius: 1, y: 1)
-                    }
-                }
+            HStack(spacing: 6) {
+                Text(name).foregroundStyle(selected ? model.theme.segmentTextSelected : model.theme.segmentText)
+                if let count { Text("\(count)").foregroundStyle(selected ? model.theme.segmentText : model.theme.subtitleText).monospacedDigit() }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 10).frame(height: 23)
+            .background(RoundedRectangle(cornerRadius: 6).fill(selected ? model.theme.segmentSelected : Color.clear)
+                .shadow(color: selected ? model.theme.segmentShadow : .clear, radius: 1, y: 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// An outlined text button; a spinner and "Syncing…" replace the label while `busy`.
+private struct OutlineButton: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    var symbol: String?
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if busy {
+                    ProgressView().controlSize(.mini)
+                    Text("Syncing…")
+                } else {
+                    if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)) }
+                    Text(title)
+                }
+            }
+            .font(.system(size: 12, weight: .medium)).foregroundStyle(model.theme.strongText)
+            .padding(.horizontal, 12).frame(height: 29)
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(model.theme.outlineStroke))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+    }
+}
+
+private struct OpenLink: View {
+    @EnvironmentObject var model: AppModel
+    let permalink: String
+
+    var body: some View {
+        Button("Open ↗") { if let url = URL(string: permalink) { NSWorkspace.shared.open(url) } }
+            .buttonStyle(.plain).font(.system(size: 11, weight: .semibold)).foregroundStyle(model.theme.strongText)
+            .help("Open in Slack")
     }
 }
 
 private struct BoardColumn<Cards: View>: View {
     @EnvironmentObject var model: AppModel
     let name: String
-    let icon: String
     let count: Int
     let onDrop: ([String]) -> Bool
     @ViewBuilder let cards: () -> Cards
     @State private var targeted = false
 
+    /// Circle for Todo, half circle for In progress, a slashed circle for Blocked and a check for Done, in the status colour.
+    private var icon: String {
+        switch SlackColumns.canonical(name) {
+        case "In progress": return "circle.lefthalf.filled"
+        case "Blocked": return "nosign"
+        case SlackColumns.done: return "checkmark"
+        default: return "circle"
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 13)).foregroundStyle(.secondary)
-                Text(name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundStyle(model.theme.statusColors(name).text)
+                Text(name).font(.system(size: 12, weight: .semibold)).foregroundStyle(model.theme.strongText).lineLimit(1)
                 CountChip(count: count)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6).padding(.top, 4)
+            .padding(.horizontal, 4).padding(.bottom, 2)
             cards()
         }
-        .padding(8)
+        .padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 8)
         .frame(maxWidth: .infinity, minHeight: 280, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(model.theme.columnBackground))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(targeted ? model.theme.accent : Color.clear, lineWidth: 1.5))
+        .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.columnBackground))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(targeted ? model.theme.accent : Color.clear, lineWidth: 1.5))
         .dropDestination(for: String.self) { ids, _ in onDrop(ids) } isTargeted: { targeted = $0 }
     }
 }
@@ -279,8 +370,8 @@ private struct CountChip: View {
     let count: Int
 
     var body: some View {
-        Text("\(count)").font(.system(size: 12, weight: .medium)).foregroundStyle(model.theme.chipText)
-            .padding(.horizontal, 6).padding(.vertical, 1)
+        Text("\(count)").font(.system(size: 11, weight: .medium)).foregroundStyle(model.theme.segmentText)
+            .padding(.horizontal, 7).padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 5).fill(model.theme.chipFill))
     }
 }
@@ -288,19 +379,15 @@ private struct CountChip: View {
 private struct Chip: View {
     @EnvironmentObject var model: AppModel
     let text: String
-    var symbol: String?
     var attention = false
     var colors: (fill: Color, text: Color)?
 
     var body: some View {
-        HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.system(size: symbol == "circle.fill" ? 6 : 10)) }
-            Text(text)
-        }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(colors?.text ?? (attention ? model.theme.attentionText : model.theme.chipText))
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: 6).fill(colors?.fill ?? (attention ? model.theme.attentionFill : model.theme.chipFill)))
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(colors?.text ?? (attention ? model.theme.attentionText : model.theme.chipText))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 5).fill(colors?.fill ?? (attention ? model.theme.attentionFill : model.theme.chipFill)))
     }
 }
 
@@ -350,16 +437,16 @@ private struct TaskCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Self.title(task)).font(.system(size: 14, weight: .medium)).lineLimit(3)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Self.title(task)).font(.system(size: 13, weight: .medium)).foregroundStyle(model.theme.segmentTextSelected).lineLimit(3)
                 .strikethrough(!list && SlackColumns.canonical(task.status) == SlackColumns.done)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !list, let next = task.nextAction, !next.isEmpty {
-                Text("→ \(next)").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                Text("→  \(next)").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.theme.strongText).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if hasChips {
-                ChipFlow {
+                ChipFlow(spacing: 5) {
                     if !list { Chip(text: SlackColumns.canonical(task.status) ?? SlackColumns.all[0], colors: model.theme.statusColors(task.status)) }
                     ForEach(task.reactions, id: \.self) { Chip(text: SlackEmoji.label(for: $0)) }
                     if let tagName { Chip(text: tagName) }
@@ -368,39 +455,37 @@ private struct TaskCard: View {
                     } else if !list, let replies = task.replies {
                         Chip(text: "\(replies) \(replies == 1 ? "reply" : "replies")")
                     }
-                    if let new = task.newReplies { Chip(text: "\(new) new", symbol: "circle.fill", attention: true) }
+                    if let new = task.newReplies { Chip(text: "\(new) new", attention: true) }
                     if !list, let days = task.quietDays(now: Date(), doneColumn: doneColumn) {
-                        Chip(text: "quiet \(days)d", symbol: "clock", attention: true)
+                        Chip(text: "quiet \(days)d", attention: true)
                     }
                 }
             }
             HStack(spacing: 8) {
                 if let number = task.number {
-                    Text("#\(number)").font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    Text("#\(number)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                 }
-                HStack(spacing: 4) {
-                    Image(systemName: "bubble.left").font(.system(size: 10))
-                    Text(task.channelName ?? task.channelID).lineLimit(1)
-                }
+                Text(footerText).lineLimit(1)
                 Spacer(minLength: 0)
-                if let last = task.lastReply {
-                    Text(RelativeDateTimeFormatter.abbreviated.localizedString(for: last, relativeTo: Date()))
-                }
                 if syncing {
-                    ProgressView().controlSize(.small).frame(width: 24, height: 24).help("Syncing…")
-                } else {
-                    ChromeIconButton(symbol: "arrow.triangle.2.circlepath", help: "Sync this task", size: 24, glyph: 13, tip: .aboveTrailing, action: onSync)
+                    ProgressView().controlSize(.mini)
+                    Text("Syncing").font(.system(size: 11, weight: .medium)).foregroundStyle(model.theme.strongText)
                 }
-                ChromeIconButton(symbol: "archivebox", help: "Archive", size: 24, glyph: 13, tip: .aboveTrailing, action: onArchive)
-                ChromeIconButton(symbol: "arrow.up.right.square", help: "Open in Slack", size: 24, glyph: 13, tip: .aboveTrailing) {
-                    if let url = URL(string: task.permalink) { NSWorkspace.shared.open(url) }
+                Menu {
+                    Button("Sync this task", action: onSync).disabled(syncing)
+                    Button("Archive", action: onArchive)
+                } label: {
+                    Text("⋯").font(.system(size: 14, weight: .bold)).foregroundStyle(model.theme.segmentText)
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
                 }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("More")
+                OpenLink(permalink: task.permalink)
             }
-            .font(.system(size: 12)).foregroundStyle(.secondary)
+            .font(.system(size: 11)).foregroundStyle(model.theme.subtitleText)
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(model.theme.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(hovering ? model.theme.cardBorderHover : model.theme.cardBorder))
+        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
+        .background(RoundedRectangle(cornerRadius: 9).fill(model.theme.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(hovering ? model.theme.cardBorderHover : model.theme.cardBorder))
         .shadow(color: model.theme.cardShadow, radius: 2, y: 1)
         .contentShape(Rectangle())
         .onHover { inside in
@@ -410,6 +495,12 @@ private struct TaskCard: View {
         }
         .onDisappear { if hovering { hovering = false; NSCursor.pop() } }
         .draggable(task.id)
+    }
+
+    private var footerText: String {
+        let channel = Self.channelLabel(task)
+        guard let last = task.lastReply else { return channel }
+        return channel + "  ·  " + RelativeDateTimeFormatter.abbreviated.localizedString(for: last, relativeTo: Date())
     }
 
     private var hasChips: Bool {

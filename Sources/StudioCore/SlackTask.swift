@@ -95,6 +95,36 @@ public enum SlackBoard {
         return columns(of: sorted(tasks.filter { ids.contains($0.tag) && !$0.archived }))
     }
 
+    /// Where a tag's threads come from: Slack's own list, then its reactions, joined with dots.
+    public static func source(of tag: SlackTag) -> String {
+        var parts: [String] = []
+        switch tag.slackList {
+        case .todo: parts.append("Slack To-dos")
+        case .saved: parts.append("Slack Saved")
+        case .none: break
+        }
+        if !tag.reactions.isEmpty {
+            parts.append(tag.reactions.joined(separator: ", ") + (tag.reactions.count == 1 ? " reaction" : " reactions"))
+        }
+        return parts.joined(separator: "  ·  ")
+    }
+
+    /// The newest sync time among a tag's active cards.
+    public static func lastSynced(_ tasks: [SlackTask], tag: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        return tasks.filter { $0.tag == tag && !$0.archived }.compactMap { $0.synced.flatMap(formatter.date(from:)) }.max()
+    }
+
+    /// Replies that arrived since tagging, summed over a tag's active cards.
+    public static func newReplies(_ tasks: [SlackTask], tag: String) -> Int {
+        tasks.filter { $0.tag == tag && !$0.archived }.reduce(0) { $0 + ($1.newReplies ?? 0) }
+    }
+
+    /// Active cards whose tag is one of `tags`.
+    public static func activeCount(_ tasks: [SlackTask], tags: Set<String>) -> Int {
+        tasks.filter { tags.contains($0.tag) && !$0.archived }.count
+    }
+
     private static func sorted(_ tasks: [SlackTask]) -> [SlackTask] {
         tasks.sorted { $0.activity != $1.activity ? $0.activity > $1.activity : $0.id < $1.id }
     }

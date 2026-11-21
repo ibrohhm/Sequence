@@ -30,7 +30,7 @@ enum Theme: String {
     var columnBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x1C1C20)) : Color(nsColor: NSColor(hex: 0xF6F6F8)) }
     var cardBackground: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x1F1F23)) : .white }
     var cardBorder: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x2A2A30)) : Color(nsColor: NSColor(hex: 0xE4E4E8)) }
-    var cardBorderHover: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x34343B)) : Color(nsColor: NSColor(hex: 0xD4D4DA)) }
+    var cardBorderHover: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x3A3A42)) : Color(nsColor: NSColor(hex: 0xD4D4DA)) }
     var cardShadow: Color { self == .dark ? Color.black.opacity(0.35) : Color.black.opacity(0.06) }
     var chipFill: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x2A2A30)) : Color(nsColor: NSColor(hex: 0xF0F0F2)) }
     var chipText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
@@ -63,6 +63,7 @@ enum Theme: String {
     var outlineStroke: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x34343B)) : Color(nsColor: NSColor(hex: 0xD4D4DA)) }
     var rowText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
     var pillFill: Color { self == .dark ? Color(nsColor: NSColor(hex: 0x25252B)) : .white }
+    var strongText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xD4D4DA)) : Color(nsColor: NSColor(hex: 0x2E2E33)) }
     var outlineText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
 
     static let cssVariables = """
