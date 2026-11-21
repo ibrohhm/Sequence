@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import AppKit
 import StudioCore
+import UniformTypeIdentifiers
 
 struct FindRequest {
     let query: String
@@ -274,6 +275,30 @@ enum ViewMode: String { case view, edit, editPreview }
                 return
             }
             saveDialog(name: name) { try data.write(to: $0) }
+        }
+    }
+
+    /// True when the open file is markdown, which can be exported as PDF.
+    var canExportPDF: Bool { session.map { DocumentKind(url: $0.url) == .markdown } ?? false }
+
+    /// Saves the markdown preview, always in the light theme, as a paginated PDF.
+    func exportPDF() {
+        guard let session, canExportPDF, let preview = markdownPreview else { return }
+        guard !preview.diagrams.contains(where: { $0.svg == nil && $0.error == nil }) else {
+            notice = "Diagrams are still rendering. Try again in a moment."
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = session.url.deletingPathExtension().lastPathComponent + ".pdf"
+        panel.allowedContentTypes = [.pdf]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? JSONEncoder().encode(preview), let json = String(data: data, encoding: .utf8),
+              let page = MarkdownView.writePage(base: session.url.deletingLastPathComponent(), theme: .light) else {
+            notice = "PDF export failed."
+            return
+        }
+        MarkdownPDFExporter.export(page: page, script: "window.renderDoc(\(json))", to: url) { [weak self] success in
+            if !success { self?.notice = "PDF export failed." }
         }
     }
 

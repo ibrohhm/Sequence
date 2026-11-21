@@ -42,9 +42,15 @@ struct MarkdownView: NSViewRepresentable {
     }
 
     private func load(_ view: WKWebView) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sequence-\(UUID().uuidString).html")
-        guard (try? Self.page(base: baseDirectory, theme: theme).write(to: file, atomically: true, encoding: .utf8)) != nil else { return }
+        guard let file = Self.writePage(base: baseDirectory, theme: theme) else { return }
         view.loadFileURL(file, allowingReadAccessTo: URL(fileURLWithPath: "/"))
+    }
+
+    /// Writes the preview page to a temp file; it shows a document once `window.renderDoc` is called.
+    static func writePage(base: URL, theme: Theme) -> URL? {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sequence-\(UUID().uuidString).html")
+        guard (try? page(base: base, theme: theme).write(to: file, atomically: true, encoding: .utf8)) != nil else { return nil }
+        return file
     }
 
     private static func page(base: URL, theme: Theme) -> String {

@@ -12,7 +12,7 @@ Personal Mac app (SwiftUI, no Xcode) to browse, view and edit PlantUML and markd
   - `vaults.md`: vaults and the Settings window
   - `editor.md`: markdown formatting (⌘B/⌘I), AI prompt (`PromptBar`, `AIEditor`)
   - `playground.md`: scratch PlantUML and markdown files
-  - `diagrams.md`: `DiagramWebView` (Copy Image, pinch zoom), markdown preview diagrams (expand overlay), `App/Resources`
+  - `diagrams.md`: `DiagramWebView` (Copy Image, pinch zoom), markdown preview diagrams (expand overlay), markdown PDF export, `App/Resources`
   - `slack-tasks.md`: Slack tasks board, tags, sync, SQLite schema
   - `flows.md`: Flows page (React Flow)
   - `mcp.md`: stdio MCP server in `mcp/` (vault topics, Slack tasks, flows tools)

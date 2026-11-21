@@ -24,3 +24,14 @@ hr { border:0; border-top:1px solid var(--line); }
 .ovin svg { display:block; border-radius:6px; }
 .error { background:rgba(207,34,46,.12); color:inherit; white-space:pre-wrap; }
 .pending { color:var(--muted); }
+html.print .expand, html.print #ov { display:none !important; }
+html.print article { max-width:none; padding:0; }
+html.print .diagram { overflow:visible; }
+html.print .diagram img { display:block; margin:0 auto; max-width:100%; }
+html.print table { display:table; width:100%; }
+html.print th, html.print td, html.print code { overflow-wrap:anywhere; }
+html.print pre { white-space:pre-wrap; }
+@media print {
+  pre, tr { break-inside:avoid; page-break-inside:avoid; }
+  h1, h2, h3, h4 { break-after:avoid; page-break-after:avoid; }
+}

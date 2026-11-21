@@ -48,6 +48,9 @@ struct PageHeader: View {
                     }
                     .buttonStyle(.plain)
                 } else {
+                    if model.canExportPDF {
+                        ChromeIconButton(symbol: "arrow.down.doc", help: "Export PDF…", size: 28, tip: .aboveTrailing) { model.exportPDF() }
+                    }
                     ModeSwitch()
                 }
             }

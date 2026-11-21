@@ -47,3 +47,22 @@ window.renderDoc = function (doc) {
   document.getElementById('c').innerHTML = html;
   if (expanded >= 0) expand(expanded);
 };
+window.prepareForPrint = async function (pageHeight) {
+  document.documentElement.classList.add('print');
+  const images = [...document.querySelectorAll('.diagram svg')].map(svg => {
+    const img = new Image();
+    img.style.maxHeight = (pageHeight - 60) + 'px';
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    svg.replaceWith(img);
+    return img.decode().catch(() => {});
+  });
+  await Promise.all(images);
+  let shift = 0;
+  document.querySelectorAll('.diagram').forEach(d => {
+    const r = d.getBoundingClientRect(), used = (r.top + scrollY + shift) % pageHeight;
+    if (used + r.height > pageHeight - 10 && r.height < pageHeight) {
+      d.style.pageBreakBefore = 'always';
+      shift += pageHeight - used;
+    }
+  });
+};

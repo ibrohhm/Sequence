@@ -40,6 +40,7 @@ private struct SequenceCommands: Commands {
             Divider()
             Button("Export SVG…") { model?.exportSVG() }.disabled(model?.lastSVG == nil)
             Button("Export PNG…") { model?.exportPNG() }.disabled(model?.session == nil)
+            Button("Export PDF…") { model?.exportPDF() }.disabled(!(model?.canExportPDF ?? false))
         }
     }
 }
