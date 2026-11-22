@@ -10,6 +10,18 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/SequenceApp" "$APP/Contents/MacOS/Sequence"
 cp App/Resources/plantuml.jar App/Resources/PLANTUML_VERSION App/Resources/marked.min.js App/Resources/markdown.js App/Resources/markdown.css App/Resources/diagram-context.js App/Resources/flow.html App/Resources/flow.js App/Resources/flow.css App/Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp -R App/Resources/Templates "$APP/Contents/Resources/"
+# Sequence MCP server and the sync skill, bundled so a new Mac can register them from the app (onboarding step 3).
+command -v npm >/dev/null || { echo "npm not found: install Node 22.5 or newer (brew install node) to bundle the MCP server" >&2; exit 1; }
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=5)?0:1)' \
+    || { echo "Node $(node --version) is too old: the MCP server needs 22.5 or newer" >&2; exit 1; }
+( cd mcp
+  [ -d node_modules ] || npm ci --silent
+  if [ ! -f dist/index.js ] || [ -n "$(find src -name '*.ts' -newer dist/index.js | head -1)" ]; then npm run build --silent; fi )
+STAGE=build/mcp-stage
+rm -rf "$STAGE" && mkdir -p "$STAGE"
+cp -R mcp/dist mcp/skills mcp/package.json mcp/package-lock.json "$STAGE/"
+( cd "$STAGE" && npm ci --omit=dev --ignore-scripts --silent )
+cp -R "$STAGE" "$APP/Contents/Resources/mcp"
 # Self-contained Java runtime (jlink'd from the installed JDK), so the app needs no Java on the target Mac.
 JRE=build/jre
 if [ ! -x "$JRE/bin/java" ]; then
