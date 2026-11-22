@@ -1,4 +1,5 @@
 import SwiftUI
+import StudioCore
 
 /// One window: its own model, so each window can show a different folder.
 private struct WindowRoot: View {
@@ -50,7 +51,10 @@ private struct SequenceCommands: Commands {
 
 @main
 struct SequenceApp: App {
-    init() { NSApplication.shared.setActivationPolicy(.regular) }
+    init() {
+        NSApplication.shared.setActivationPolicy(.regular)
+        AppIconStyle(stored: UserDefaults.standard.string(forKey: "appIcon")).apply()
+    }
 
     var body: some Scene {
         WindowGroup("Sequence") { WindowRoot() }
