@@ -8,7 +8,7 @@ APP=build/Sequence.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/SequenceApp" "$APP/Contents/MacOS/Sequence"
-cp App/Resources/plantuml.jar App/Resources/PLANTUML_VERSION App/Resources/marked.min.js App/Resources/markdown.js App/Resources/markdown.css App/Resources/diagram-context.js App/Resources/flow.html App/Resources/flow.js App/Resources/flow.css App/Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp App/Resources/plantuml.jar App/Resources/PLANTUML_VERSION App/Resources/marked.min.js App/Resources/markdown.js App/Resources/markdown.css App/Resources/diagram-context.js App/Resources/flow.html App/Resources/flow.js App/Resources/flow.css App/Resources/AppIcon.icns App/Resources/AppIcon-Dark.png App/Resources/AppIcon-Tinted.png "$APP/Contents/Resources/"
 cp -R App/Resources/Templates "$APP/Contents/Resources/"
 # Sequence MCP server and the sync skill, bundled so a new Mac can register them from the app (onboarding step 3).
 command -v npm >/dev/null || { echo "npm not found: install Node 22.5 or newer (brew install node) to bundle the MCP server" >&2; exit 1; }

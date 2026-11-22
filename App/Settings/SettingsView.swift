@@ -1,4 +1,5 @@
 import SwiftUI
+import StudioCore
 
 enum SettingsTab: String, CaseIterable { case general, vaults, slack, about }
 
@@ -63,6 +64,7 @@ private struct GeneralSettings: View {
     @AppStorage("showFolderIcons") private var showFolderIcons = true
     @AppStorage("showFileIcons") private var showFileIcons = true
     @AppStorage("showClaudeFiles") private var showClaudeFiles = false
+    @AppStorage("appIcon") private var appIcon = AppIconStyle.standard.rawValue
     private var theme: Theme { Theme(rawValue: rawTheme) ?? .light }
 
     var body: some View {
@@ -74,6 +76,9 @@ private struct GeneralSettings: View {
                         themeButton(.light, symbol: "sun.max")
                         themeButton(.dark, symbol: "moon")
                     }
+                }
+                SettingsRow(title: "App icon", detail: "The Dock icon while Sequence is open.") {
+                    HStack(spacing: 6) { ForEach(AppIconStyle.allCases, id: \.self) { iconButton($0) } }
                 }
             }
             SettingsGroup(title: "Sidebar") {
@@ -92,6 +97,21 @@ private struct GeneralSettings: View {
 
     private func toggle(_ value: Binding<Bool>) -> some View {
         Toggle("", isOn: value).toggleStyle(.switch).labelsHidden().controlSize(.small)
+    }
+
+    private func iconButton(_ style: AppIconStyle) -> some View {
+        let selected = AppIconStyle(stored: appIcon) == style
+        return Button {
+            appIcon = style.rawValue
+            style.apply()
+        } label: {
+            Image(nsImage: style.image).resizable().frame(width: 40, height: 40)
+                .padding(3)
+                .background(RoundedRectangle(cornerRadius: 11).strokeBorder(selected ? theme.accent : Color.clear, lineWidth: 2))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(style.title)
     }
 
     private func themeButton(_ option: Theme, symbol: String) -> some View {
@@ -113,5 +133,17 @@ extension OpenSettingsAction {
     func callAsFunction(tab: SettingsTab) {
         UserDefaults.standard.set(tab.rawValue, forKey: "settingsTab")
         self()
+    }
+}
+
+extension AppIconStyle {
+    /// The icon image: the chosen resource, or the bundle's own icon.
+    var image: NSImage {
+        resource.flatMap { NSImage(contentsOf: AppResources.url($0)) } ?? NSImage(named: NSImage.applicationIconName) ?? NSImage()
+    }
+
+    /// Sets the Dock icon; the default clears the override.
+    func apply() {
+        NSApp.applicationIconImage = resource.flatMap { NSImage(contentsOf: AppResources.url($0)) }
     }
 }
