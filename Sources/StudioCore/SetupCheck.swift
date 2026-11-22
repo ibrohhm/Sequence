@@ -53,9 +53,11 @@ public struct SetupCheck: Sendable {
         let lines = reply.out.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         let command = lines.first { $0.hasPrefix("Command:") }.map { String($0.dropFirst("Command:".count)).trimmingCharacters(in: .whitespaces) } ?? ""
         let args = lines.first { $0.hasPrefix("Args:") }.map { String($0.dropFirst("Args:".count)).trimmingCharacters(in: .whitespaces) } ?? ""
-        let script = (command + " " + args).split(separator: " ").map(String.init).first { $0.hasSuffix(".js") }
-        guard let script, FileManager.default.fileExists(atPath: script) else { return .needsYou("Points at a missing file") }
-        return .ready([command, args].filter { !$0.isEmpty }.joined(separator: " "))
+        let shown = [command, args].filter { !$0.isEmpty }.joined(separator: " ")
+        // Whole values first (paths may hold spaces), then any absolute path among the words.
+        let paths = ([command, args] + (command + " " + args).split(separator: " ").map(String.init)).filter { $0.hasPrefix("/") }
+        if paths.isEmpty || paths.contains(where: { FileManager.default.fileExists(atPath: $0) }) { return .ready(shown) }
+        return .needsYou("Points at a missing file")
     }
 
     private var skillURL: URL { home.appendingPathComponent(".claude/skills/\(Self.skillName)") }

@@ -8,7 +8,17 @@ struct OnboardingView: View {
     private var step: Int { model.onboardingStep ?? 1 }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
+            if let notice = model.notice {
+                HStack(spacing: 12) {
+                    Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(model.theme.attentionText)
+                    Text(notice).font(.system(size: 12)).foregroundStyle(model.theme.segmentTextSelected).textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button("Dismiss") { model.notice = nil }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(model.theme.subtitleText)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.attentionFill))
+            }
             Group {
                 switch step {
                 case 1: WelcomeStep()
@@ -234,16 +244,21 @@ private struct VaultStep: View {
         ticked.insert(url)
     }
 
-    /// Registers the ticked folders (or creates the vault), opens the biggest one, and moves on to step 3.
+    /// Registers the ticked folders (or creates the vault) and opens the biggest one; moves on to step 3 only once a vault is open.
     private func proceed() {
-        model.onboardingStep = 3
+        model.notice = nil
         if createNew {
             model.createVault(named: newName.trimmingCharacters(in: .whitespaces))
-            return
+        } else {
+            let chosen = candidates.filter { ticked.contains($0.url) }.sorted { $0.total > $1.total }.map(\.url)
+            do {
+                try VaultStore.shared.update { list in for url in chosen.dropFirst() { _ = list.add(folder: url) } }
+            } catch {
+                model.notice = "Could not add the other folders: \(error.localizedDescription)"
+            }
+            if let first = chosen.first { model.openRoot(first) }
         }
-        let chosen = candidates.filter { ticked.contains($0.url) }.sorted { $0.total > $1.total }.map(\.url)
-        try? VaultStore.shared.update { list in for url in chosen.dropFirst() { _ = list.add(folder: url) } }
-        if let first = chosen.first { model.openRoot(first) }
+        if model.rootFolder != nil { model.onboardingStep = 3 }
     }
 }
 

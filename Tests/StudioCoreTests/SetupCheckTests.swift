@@ -58,6 +58,24 @@ import Testing
         #expect(status == .needsYou("Points at a missing file"))
     }
 
+    /// A working registration must never be reported broken: Fix would remove it.
+    @Test func scriptPathWithSpacesIsReady() async throws {
+        let dir = try home().appendingPathComponent("My Repo/mcp/dist")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let script = dir.appendingPathComponent("index.js")
+        try "x".write(to: script, atomically: true, encoding: .utf8)
+        let status = try await check((0, "sequence-vaults:\n  Command: node\n  Args: \(script.path)\n", "")).mcpServer(claude: claude)
+        #expect(status == .ready("node \(script.path)"))
+    }
+
+    @Test func registrationWithoutAPathWeCanCheckIsLeftAlone() async throws {
+        let status = try await check((0, "sequence-vaults:\n  Command: sequence-mcp\n  Args: \n", "")).mcpServer(claude: claude)
+        #expect(status == .ready("sequence-mcp"))
+        let mjs = try home().appendingPathComponent("server.mjs")
+        try "x".write(to: mjs, atomically: true, encoding: .utf8)
+        #expect(try await check((0, "  Command: node\n  Args: \(mjs.path)\n", "")).mcpServer(claude: claude) == .ready("node \(mjs.path)"))
+    }
+
     @Test func mcpNotRegisteredNeedsYou() async throws {
         #expect(try await check((1, "", "No MCP server found")).mcpServer(claude: claude) == .needsYou("Not registered"))
     }
@@ -109,5 +127,20 @@ import Testing
         #expect(missing.map(\.id) == ["bugs"])
         #expect(StarterTags.review.reactions == ["eyes"] && StarterTags.bugs.reactions == ["bug"])
         #expect(StarterTags.review.kind == .board)
+    }
+}
+
+@Suite struct LiveRunnerTests {
+    /// A CLI whose child keeps the output pipe open must still give up at the timeout instead of spinning forever.
+    @Test func timeoutReturnsEvenWhenAChildHoldsThePipe() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("runner-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let exe = dir.appendingPathComponent("slow")
+        try "#!/bin/sh\nsleep 30 &\nsleep 30\n".write(to: exe, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+        let started = Date()
+        let reply = await SetupCheck.liveRunner(timeout: 0.5)(exe, [])
+        #expect(reply == nil)
+        #expect(Date().timeIntervalSince(started) < 10)
     }
 }
