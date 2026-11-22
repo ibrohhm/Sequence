@@ -24,7 +24,7 @@ struct RootView: View {
                 HStack(spacing: 0) {
                     IconRail().zIndex(1)
                     HStack(spacing: 8) {
-                        if model.showSidebar && !model.inPlayground && !model.showTasks && !model.showFlows {
+                        if model.showSidebar && !model.inPlayground && !model.showTasks && !model.showFlows && !model.showHome {
                             SidebarView().frame(width: sidebarWidth).panel(model.theme, fill: model.theme.sidebarBackground)
                                 .overlay(alignment: .trailing) { SidebarResizer(width: $sidebarWidth).offset(x: 8) }
                         }

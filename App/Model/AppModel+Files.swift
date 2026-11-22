@@ -3,12 +3,13 @@ import StudioCore
 
 extension AppModel {
 
-    /// Starts naming a new file or folder in `folder`, else in the focused folder, else in the root. Home stays shown while naming.
+    /// Starts naming a new file or folder in `folder`, else in the focused folder, else in the root, in the sidebar (Home closes).
     func beginNew(_ kind: NewItemKind, in folder: URL? = nil, initialName: String? = nil) {
         guard let rootFolder else { notice = "Add a vault first."; return }
         closePlayground()
         showTasks = false
         showFlows = false
+        showHome = false
         showSidebar = true
         searching = false
         query = ""
@@ -31,6 +32,7 @@ extension AppModel {
         closePlayground()
         showTasks = false
         showFlows = false
+        showHome = false
         showSidebar = true
         searching = true
     }
@@ -39,6 +41,7 @@ extension AppModel {
         closePlayground()
         showTasks = false
         showFlows = false
+        showHome = false
         showSidebar = true
         searching.toggle()
         query = ""

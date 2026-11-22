@@ -229,7 +229,10 @@ struct HomeView: View {
         let existing = Set(files.map { $0.id.standardizedFileURL.path })
         let recent = model.recent.shown(excluding: nil, among: existing, limit: 3).map { URL(fileURLWithPath: $0) }
         return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Continue", link: "All recent →") { model.showSidebar = true }
+            SectionTitle(title: "Continue", link: "All recent →") {
+                model.showHome = false
+                model.showSidebar = true
+            }
             if recent.isEmpty {
                 Text("Files you open show up here.").font(.system(size: 13)).foregroundStyle(model.theme.subtitleText)
             } else {
