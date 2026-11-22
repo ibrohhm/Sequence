@@ -1,0 +1,6 @@
+{"title": "Mixed", "sections": [
+  {"title": "s", "items": [
+    {"text": "top", "checked": false, "line": 6},
+    {"text": "a", "checked": true, "line": 7},
+    {"text": "deeper", "checked": false, "line": 8},
+    {"text": "star", "checked": true, "line": 9}]}]}

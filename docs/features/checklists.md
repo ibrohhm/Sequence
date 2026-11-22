@@ -1,0 +1,6 @@
+# Checklists
+
+- A checklist is any `.md` file whose front matter has `checklist: true` (`Checklist.isChecklist`, built on `SlackNote.frontMatter`; CRLF is normalised first). New ones go to `<vault>/checklists/<slug>.md`; `Checklist.slug` is the Slack-note slug (`SlackNote.slug`, fallback `checklist`).
+- `Checklist.parse(text, fileStem:)` returns `Checklist` (title, sections, `done`/`total`/`isDone`). Title is the first `# ` heading, else the file stem. `## ` lines open a `ChecklistSection`; items above the first `##` form an implicit section (`title == nil`), kept only when it has items.
+- Item lines match `^(\s*)([-*]) \[( |x|X)\] (.*)$`, indented ones included, and belong to the nearest section. `ChecklistItem.line` and `ChecklistSection.line` are 0-based line indexes (lines split on `\n`, trailing `\r` dropped). Lines inside front matter or ``` fences are never items or sections. Other lines are ignored by the parser.
+- Fixtures: `Tests/Fixtures/checklists/*.md` with a sibling `*.json` holding the expected parse (`{"title", "sections": [{"title": null|"..", "items": [{"text", "checked", "line"}]}]}`). `ChecklistTests.parsesEveryFixture` checks every pair; the MCP TypeScript port reads the same files.

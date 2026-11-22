@@ -1,0 +1,5 @@
+{"title": "Notes", "sections": [
+  {"title": "s", "items": [
+    {"text": "first", "checked": false, "line": 6},
+    {"text": "nested item", "checked": false, "line": 8},
+    {"text": "second", "checked": true, "line": 9}]}]}

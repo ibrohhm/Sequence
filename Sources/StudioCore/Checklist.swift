@@ -1,0 +1,74 @@
+import Foundation
+
+/// One `- [ ]` / `- [x]` line.
+public struct ChecklistItem: Equatable, Sendable {
+    public var text: String
+    public var checked: Bool
+    public var line: Int
+}
+
+/// A `##` group of items; `title` is nil for the implicit group above the first `##`.
+public struct ChecklistSection: Equatable, Sendable {
+    public var title: String?
+    public var line: Int?
+    public var items: [ChecklistItem]
+    public var done: Int { items.filter(\.checked).count }
+    public var total: Int { items.count }
+}
+
+/// A markdown file with front matter `checklist: true`, parsed into sections of items.
+public struct Checklist: Equatable, Sendable {
+    public var title: String
+    public var sections: [ChecklistSection]
+    public var done: Int { sections.reduce(0) { $0 + $1.done } }
+    public var total: Int { sections.reduce(0) { $0 + $1.total } }
+    public var isDone: Bool { total > 0 && done == total }
+
+    /// True when the front matter has `checklist: true`.
+    public static func isChecklist(_ text: String) -> Bool {
+        SlackNote.frontMatter(text.replacingOccurrences(of: "\r\n", with: "\n"))["checklist"] == "true"
+    }
+
+    /// Title, sections and items of a checklist file; `fileStem` names it when there is no `# ` heading.
+    public static func parse(_ text: String, fileStem: String) -> Checklist {
+        let lines = text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+        var start = 0
+        if lines.first?.trimmingCharacters(in: .whitespaces) == "---",
+           let close = lines.indices.dropFirst().first(where: { lines[$0].trimmingCharacters(in: .whitespaces) == "---" }) {
+            start = close + 1
+        }
+        var title: String?
+        var sections: [ChecklistSection] = [ChecklistSection(title: nil, line: nil, items: [])]
+        var fenced = false
+        for index in start..<lines.count {
+            let line = lines[index]
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { fenced.toggle(); continue }
+            if fenced { continue }
+            if line.hasPrefix("## "), let name = heading(line, 3) {
+                sections.append(ChecklistSection(title: name, line: index, items: []))
+            } else if title == nil, line.hasPrefix("# "), let name = heading(line, 2) {
+                title = name
+            } else if let item = item(line, index) {
+                sections[sections.count - 1].items.append(item)
+            }
+        }
+        if sections[0].items.isEmpty { sections.removeFirst() }
+        return Checklist(title: title ?? fileStem, sections: sections)
+    }
+
+    /// File-name slug for a title: at most 50 characters, `checklist` when empty.
+    public static func slug(_ title: String) -> String { SlackNote.slug(title, fallback: "checklist") }
+
+    private static func heading(_ line: String, _ prefix: Int) -> String? {
+        let name = line.dropFirst(prefix).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    private static func item(_ line: String, _ index: Int) -> ChecklistItem? {
+        let rest = line.drop { $0 == " " || $0 == "\t" }
+        guard rest.count >= 6, rest.first == "-" || rest.first == "*" else { return nil }
+        let chars = Array(rest.prefix(6))
+        guard chars[1] == " ", chars[2] == "[", chars[4] == "]", chars[5] == " ", " xX".contains(chars[3]) else { return nil }
+        return ChecklistItem(text: String(rest.dropFirst(6)), checked: chars[3] != " ", line: index)
+    }
+}

@@ -1,0 +1,4 @@
+{"title": "Windows", "sections": [
+  {"title": "s", "items": [
+    {"text": "one", "checked": false, "line": 6},
+    {"text": "two", "checked": true, "line": 7}]}]}

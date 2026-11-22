@@ -41,6 +41,11 @@ public enum SlackNote {
 
     /// `<number>-<slug>.md`, slug at most 50 characters of lowercase a–z/0–9 runs joined by `-`.
     public static func fileName(title: String, number: Int?) -> String {
+        (number.map { "\($0)-" } ?? "") + slug(title, fallback: "slack-thread") + ".md"
+    }
+
+    /// At most 50 characters of lowercase a–z/0–9 runs joined by `-`, or `fallback` when empty.
+    public static func slug(_ title: String, fallback: String) -> String {
         let runs = title.lowercased().split { !(("a"..."z").contains($0) || ("0"..."9").contains($0)) }
         var slug = ""
         for run in runs {
@@ -51,8 +56,7 @@ public enum SlackNote {
             }
             slug = next
         }
-        if slug.isEmpty { slug = "slack-thread" }
-        return (number.map { "\($0)-" } ?? "") + slug + ".md"
+        return slug.isEmpty ? fallback : slug
     }
 
     /// A new note's text: front matter linking the thread, then the title heading.

@@ -1,0 +1,6 @@
+{"title": "auto deposit cron (ANN-4879)", "sections": [
+  {"title": "per vendor, each tick", "items": [
+    {"text": "get live balance via GetBalance; skip dummy balance (empty category)", "checked": true, "line": 8},
+    {"text": "call top-up (option A or B)", "checked": false, "line": 9}]},
+  {"title": "still open", "items": [
+    {"text": "top-up call: option A or B", "checked": false, "line": 12}]}]}

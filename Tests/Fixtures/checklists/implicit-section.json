@@ -1,0 +1,6 @@
+{"title": "Groceries", "sections": [
+  {"title": null, "items": [
+    {"text": "milk", "checked": false, "line": 4},
+    {"text": "eggs", "checked": true, "line": 5}]},
+  {"title": "later", "items": [
+    {"text": "wine", "checked": false, "line": 8}]}]}
