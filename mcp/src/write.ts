@@ -10,15 +10,15 @@ export type WriteResult = { path: string; committed: boolean; snapshot: boolean;
 
 const MAX_BYTES = 1024 * 1024;
 
-function checkSize(content: string): void {
+export function checkSize(content: string): void {
   if (Buffer.byteLength(content) > MAX_BYTES) throw new VaultError("Content is larger than 1 MB.");
 }
 
-async function requireRepo(vault: Vault): Promise<void> {
+export async function requireRepo(vault: Vault): Promise<void> {
   if (!(await isRepo(vault.path))) throw new VaultError(`Vault "${vault.name}" is not a git repository. Run git init in ${vault.path} first.`);
 }
 
-async function commit(vault: Vault, rel: string, verb: string, snapshot: boolean): Promise<WriteResult> {
+export async function commit(vault: Vault, rel: string, verb: string, snapshot: boolean): Promise<WriteResult> {
   try {
     const { committed } = await commitFile(vault, rel, `mcp: ${verb} ${rel}`);
     return { path: rel, committed, snapshot };

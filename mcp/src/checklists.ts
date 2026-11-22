@@ -23,7 +23,7 @@ const SPACE = "[ \\t\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000]";
 const NEWLINE = "\\n\\r\\u000B\\u000C\\u0085\\u2028\\u2029";
 const trim = (s: string) => s.replace(new RegExp(`^${SPACE}+|${SPACE}+$`, "g"), "");
 const isBlankText = (s: string) => new RegExp(`^[${NEWLINE}]*(${SPACE}[${NEWLINE}]*)*$`).test(s);
-const flatten = (s: string) => s.split(new RegExp(`[${NEWLINE}]`)).map(trim).filter((l) => l !== "").join(" ");
+export const flatten = (s: string) => s.split(new RegExp(`[${NEWLINE}]`)).map(trim).filter((l) => l !== "").join(" ");
 const bare = (line: string) => (line.endsWith("\r") ? line.slice(0, -1) : line);
 
 function frontMatter(text: string): Map<string, string> {

@@ -8,7 +8,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { makeVault, vaultsFile } from "./helpers.ts";
 
-const NAMES = ["create_project", "create_topic", "delete_flow", "edit_topic", "find_topic", "get_flow", "get_slack_task", "list_flows", "list_projects", "list_slack_tags", "list_vaults", "overwrite_topic", "read_topic", "search_content", "upsert_flow", "upsert_slack_task"];
+const NAMES = ["add_item", "add_section", "create_checklist", "create_project", "create_topic", "delete_flow", "delete_item", "delete_section", "edit_topic", "find_topic", "get_checklist", "get_flow", "get_slack_task", "list_checklists", "list_flows", "list_projects", "list_slack_tags", "list_vaults", "move_item", "move_section", "overwrite_topic", "read_topic", "rename_checklist", "rename_item", "rename_section", "search_content", "set_checked", "upsert_flow", "upsert_slack_task"];
 
 async function connect(vaultsPath: string, slackDb?: string): Promise<Client> {
   const client = new Client({ name: "test", version: "0" });
@@ -22,7 +22,7 @@ async function connect(vaultsPath: string, slackDb?: string): Promise<Client> {
 
 const text = (r: unknown) => ((r as { content: { text: string }[] }).content[0].text);
 
-test("server lists exactly the sixteen tools", async () => {
+test("server lists exactly the expected tools", async () => {
   const v = await makeVault({}, { git: true });
   const client = await connect(await vaultsFile([v]));
   try {
@@ -142,6 +142,23 @@ test("get_slack_task returns a card by the number upsert reported, and errors fo
     const missing = await client.callTool({ name: "get_slack_task", arguments: { number: 99 } });
     assert.equal((missing as { isError?: boolean }).isError, true);
     assert.match(text(missing), /99/);
+  } finally {
+    await client.close();
+  }
+});
+
+test("checklist tools: set_checked round trip and required fields", async () => {
+  const v = await makeVault({ "checklists/a.md": "---\nchecklist: true\n---\n# A\n- [ ] one\n" }, { git: true });
+  const db = join(await mkdtemp(join(tmpdir(), "srv-cl-")), "t.db");
+  const client = await connect(await vaultsFile([v]), db);
+  try {
+    const ok = await client.callTool({ name: "set_checked", arguments: { path: "checklists/a.md", item: "one", checked: true } });
+    assert.equal(JSON.parse(text(ok)).changed, true);
+    assert.match(await readFile(join(v.path, "checklists/a.md"), "utf8"), /- \[x\] one/);
+    const bad = await client.callTool({ name: "set_checked", arguments: { path: "checklists/a.md", item: "one" } });
+    assert.equal((bad as { isError?: boolean }).isError, true);
+    const list = JSON.parse(text(await client.callTool({ name: "list_checklists", arguments: {} })));
+    assert.deepEqual(list, [{ path: "checklists/a.md", title: "A", done: 1, total: 1 }]);
   } finally {
     await client.close();
   }

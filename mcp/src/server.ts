@@ -6,6 +6,7 @@ import { loadVaults, pickVault, type Vault } from "./vaults.ts";
 import { openDb } from "./slackdb.ts";
 import { getSlackTask, upsertSlackTask } from "./slacktasks.ts";
 import { listSlackTags } from "./slacktags.ts";
+import { createChecklist, editChecklist, getChecklist, listChecklists } from "./checklisttools.ts";
 import { deleteFlow, getFlow, listFlows, upsertFlow } from "./flows.ts";
 
 type Shape = Record<string, z.ZodType>;
@@ -38,6 +39,26 @@ export function buildServer(): McpServer {
   tool("create_topic", "Create a new topic file in an existing project; fails if it exists. The name needs an extension (.puml .plantuml .pu .wsd .md).", { project: z.string(), name: z.string(), content: z.string(), vault }, (vaults, a) => createTopic(vaults, a.project, a.name, a.content, a.vault));
   tool("edit_topic", "Replace one exact piece of text in a topic; fails unless old occurs exactly once. Commits the change.", { path: z.string(), old: z.string(), new: z.string(), vault }, (vaults, a) => editTopic(vaults, a.path, a.old, a.new, a.vault));
   tool("overwrite_topic", "Replace the whole content of an existing topic. Prefer edit_topic. Commits the change.", { path: z.string(), content: z.string(), vault }, (vaults, a) => overwriteTopic(vaults, a.path, a.content, a.vault));
+
+  const path = z.string().describe("Vault-relative path of the checklist file");
+  const section = z.string().optional().describe("Section title; omit for items above the first ## heading");
+  const occurrence = z.number().int().min(0).default(0).describe("Which item when several share the text; 0 is the first");
+  const direction = z.enum(["up", "down", "intoAbove", "outToNext"]);
+  const logged = " Logged as Claude in the checklist edit log and committed.";
+
+  tool("list_checklists", "List the checklists in a vault (markdown files with checklist: true front matter), newest modified first, with done and total item counts.", { vault }, (vaults, a) => listChecklists(vaults, a.vault));
+  tool("get_checklist", "Read one checklist: title, sections and items (text, checked, line).", { path, vault }, (vaults, a) => getChecklist(vaults, a.path, a.vault));
+  tool("create_checklist", "Create a checklist at checklists/<slug>.md in a vault, with optional empty sections." + logged, { title: z.string(), sections: z.array(z.string()).optional(), vault }, (vaults, a) => createChecklist(vaults, a.title, a.sections, a.vault));
+  tool("add_section", "Add a section to a checklist, after another section or at the end." + logged, { path, title: z.string(), after: z.string().optional().describe("Section to insert after"), vault }, (vaults, a) => editChecklist(vaults, "add_section", a as never));
+  tool("add_item", "Add an unchecked item to a section, after another item or at the end of the section." + logged, { path, section, text: z.string(), after: z.string().optional().describe("Text of the item to insert after"), occurrence, vault }, (vaults, a) => editChecklist(vaults, "add_item", a as never));
+  tool("set_checked", "Tick or untick an item. Nothing is written when it already has that state." + logged, { path, section, item: z.string(), checked: z.boolean(), occurrence, vault }, (vaults, a) => editChecklist(vaults, "set_checked", a as never));
+  tool("rename_item", "Change an item's text." + logged, { path, section, item: z.string(), to: z.string(), occurrence, vault }, (vaults, a) => editChecklist(vaults, "rename_item", a as never));
+  tool("rename_section", "Change a section's title." + logged, { path, section: z.string(), to: z.string(), vault }, (vaults, a) => editChecklist(vaults, "rename_section", a as never));
+  tool("move_item", "Move an item up or down within its section, into the section above, or out to the next one." + logged, { path, section, item: z.string(), direction, occurrence, vault }, (vaults, a) => editChecklist(vaults, "move_item", a as never));
+  tool("move_section", "Swap a section with the one above (up) or below (down)." + logged, { path, section: z.string(), direction, vault }, (vaults, a) => editChecklist(vaults, "move_section", a as never));
+  tool("rename_checklist", "Change a checklist's title (its first # heading)." + logged, { path, title: z.string(), vault }, (vaults, a) => editChecklist(vaults, "rename_checklist", a as never));
+  tool("delete_item", "Delete an item and its indented continuation lines." + logged, { path, section, item: z.string(), occurrence, vault }, (vaults, a) => editChecklist(vaults, "delete_item", a as never));
+  tool("delete_section", "Delete a section heading and its items." + logged, { path, section: z.string(), vault }, (vaults, a) => editChecklist(vaults, "delete_section", a as never));
 
   tool(
     "upsert_slack_task",

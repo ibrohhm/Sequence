@@ -7,7 +7,7 @@ import { pickVault, type Vault } from "./vaults.ts";
 export type Hit = { vault: string; project: string; path: string };
 type Opts = { project?: string; vault?: string };
 
-async function walk(dir: string, rel = ""): Promise<string[]> {
+export async function walk(dir: string, rel = ""): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(join(dir, rel), { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
