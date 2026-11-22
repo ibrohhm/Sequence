@@ -102,9 +102,9 @@ struct IconRail: View {
     var body: some View {
         VStack(spacing: 6) {
             ChromeIconButton(symbol: "house", help: "Home", selected: model.showHome, tip: .right) { model.openHome() }
-            ChromeIconButton(symbol: "folder", help: "Files (⌘⌃S)", selected: !model.inPlayground && !model.showTasks && !model.showFlows && !model.showHome && model.showSidebar, tip: .right) { showFiles() }
+            ChromeIconButton(symbol: "folder", help: "Files (⌘⌃S)", selected: !model.inPlayground && !model.showTasks && !model.showFlows && !model.showChecklists && !model.showHome && model.showSidebar, tip: .right) { showFiles() }
                 .keyboardShortcut("s", modifiers: [.command, .control])
-            ChromeIconButton(symbol: "magnifyingglass", help: "Search files", selected: model.searching && model.showSidebar && !model.inPlayground && !model.showTasks && !model.showFlows && !model.showHome, tip: .right) {
+            ChromeIconButton(symbol: "magnifyingglass", help: "Search files", selected: model.searching && model.showSidebar && !model.inPlayground && !model.showTasks && !model.showFlows && !model.showChecklists && !model.showHome, tip: .right) {
                 model.toggleSearch()
             }
             ChromeIconButton(symbol: "flowchart", help: "PlantUML playground (⌘⇧P)", selected: model.inPlayground && model.playgroundKind == .diagram, tip: .right) {
@@ -115,6 +115,9 @@ struct IconRail: View {
             }
             ChromeIconButton(symbol: "checklist", help: "Slack tasks", selected: model.showTasks, tip: .right) {
                 model.openTasks()
+            }
+            ChromeIconButton(symbol: "list.bullet.rectangle", help: "Checklists", selected: model.showChecklists, tip: .right) {
+                model.openChecklists()
             }
             ChromeIconButton(symbol: "point.3.connected.trianglepath.dotted", help: "Flows", selected: model.showFlows, tip: .right) {
                 model.openFlows()
@@ -133,9 +136,10 @@ struct IconRail: View {
     }
 
     private func showFiles() {
-        if model.showTasks || model.showFlows || model.showHome {
+        if model.showTasks || model.showFlows || model.showChecklists || model.showHome {
             model.showTasks = false
             model.showFlows = false
+            model.showChecklists = false
             model.showHome = false
             model.showSidebar = true
         } else if model.inPlayground {

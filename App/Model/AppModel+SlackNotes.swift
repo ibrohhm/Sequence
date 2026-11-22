@@ -15,6 +15,7 @@ extension AppModel {
                 if session?.url == url {
                     showTasks = false
                     showFlows = false
+                    showChecklists = false
                     showHome = false
                 } else {
                     select(url)

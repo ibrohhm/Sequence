@@ -49,6 +49,7 @@ extension AppModel {
         selection = nil
         showTasks = false
         showFlows = false
+        showChecklists = false
         showHome = true
         rescan()
         watcher?.stop()
@@ -96,6 +97,7 @@ extension AppModel {
 
     private func folderChanged() {
         rescan()
+        if showChecklists { checklists.refresh(root: rootFolder) }
         guard let session else { return }
         switch session.diskDidChange() {
         case .none: break

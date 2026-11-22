@@ -39,6 +39,9 @@ enum ViewMode: String { case view, edit, editPreview }
     /// The onboarding step this window shows (1–3), or nil; in memory only.
     @Published var onboardingStep: Int?
     @Published var showFlows = false
+    @Published var showChecklists = false
+    /// The Checklists page's data; refreshed on vault changes while the page shows.
+    let checklists = ChecklistsModel()
     @Published var query = ""
     @Published var searching = false
     @Published var sidebarFocus: URL?
@@ -165,6 +168,7 @@ enum ViewMode: String { case view, edit, editPreview }
         guard let url, LibraryScanner.extensions.contains(url.pathExtension.lowercased()) else { return }
         showTasks = false
         showFlows = false
+        showChecklists = false
         showHome = false
         if inPlayground, session?.isDirty == true { save() }
         if let current = session, current.isDirty, current.url != url {
@@ -340,6 +344,7 @@ enum ViewMode: String { case view, edit, editPreview }
     func openTasks() {
         if inPlayground { closePlayground() }
         showFlows = false
+        showChecklists = false
         showHome = false
         showTasks = true
     }
@@ -349,6 +354,7 @@ enum ViewMode: String { case view, edit, editPreview }
         if inPlayground { closePlayground() }
         showTasks = false
         showFlows = false
+        showChecklists = false
         showHome = true
     }
 
@@ -357,7 +363,18 @@ enum ViewMode: String { case view, edit, editPreview }
         if inPlayground { closePlayground() }
         showTasks = false
         showHome = false
+        showChecklists = false
         showFlows = true
+    }
+
+    /// Shows the Checklists page in place of the file detail.
+    func openChecklists() {
+        if inPlayground { closePlayground() }
+        showTasks = false
+        showFlows = false
+        showHome = false
+        showChecklists = true
+        checklists.refresh(root: rootFolder)
     }
 
 }

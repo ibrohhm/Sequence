@@ -9,6 +9,7 @@ extension AppModel {
         closePlayground()
         showTasks = false
         showFlows = false
+        showChecklists = false
         showHome = false
         showSidebar = true
         searching = false
@@ -32,6 +33,7 @@ extension AppModel {
         closePlayground()
         showTasks = false
         showFlows = false
+        showChecklists = false
         showHome = false
         showSidebar = true
         searching = true
@@ -41,6 +43,7 @@ extension AppModel {
         closePlayground()
         showTasks = false
         showFlows = false
+        showChecklists = false
         showHome = false
         showSidebar = true
         searching.toggle()
