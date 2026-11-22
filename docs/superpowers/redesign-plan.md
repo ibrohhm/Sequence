@@ -22,7 +22,7 @@ One session = one phase. Each phase: read feature doc, inspect frame (dark id, l
 
 ## Any time
 
-- [ ] App icon — frame 19 (4952), swap `App/Resources/AppIcon.icns`.
+- [x] App icon — frame 19 (4952), swap `App/Resources/AppIcon.icns`.
 
 ## Notes
 
