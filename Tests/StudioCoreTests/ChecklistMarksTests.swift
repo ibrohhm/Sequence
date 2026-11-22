@@ -90,4 +90,22 @@ struct ChecklistMarksTests {
         let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Socks", false)])]), now: now)
         #expect(marks.newItems.keys.map(\.text) == ["Socks"] && marks.newItems.keys.first?.section == "Pack")
     }
+
+    @Test func trailingSpaceItemStillMarked() {
+        let marks = ChecklistMarks.compute([row("added", item: "Socks")], checklist: list([("Pack", [("Socks  ", false)])]), now: now)
+        #expect(marks.newItems[ItemKey(section: "Pack", text: "Socks")] != nil)
+    }
+
+    @Test func renameChecklistRowIsNotSectionRename() {
+        let rows = [row("added", section: "Pack", item: "Socks"), row("renamed", section: nil, item: nil, old: "Pack")]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Socks", false)])]), now: now)
+        #expect(marks.newItems.keys.map(\.section) == ["Pack"])
+    }
+
+    @Test func summaryCountsOnlyItemRows() {
+        let rows = [row("added", section: nil, item: nil), row("added", section: "Bag", item: nil)]
+        #expect(ChecklistMarks.compute(rows, checklist: list([]), now: now).summary == nil)
+        let more = rows + [row("added", item: "Socks")]
+        #expect(ChecklistMarks.compute(more, checklist: list([("Pack", [("Socks", false)])]), now: now).summary?.hasPrefix("Claude added 1,") == true)
+    }
 }

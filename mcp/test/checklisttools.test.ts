@@ -138,3 +138,47 @@ test("get_checklist parses the file", async () => {
   assert.equal(c.title, "Launch");
   assert.equal(c.sections[0].items[1].checked, true);
 });
+
+test("a user save during the edit survives alongside the op", async () => {
+  const { v, read } = await setup();
+  const { hooks } = await import("../src/checklisttools.ts");
+  hooks.afterRead = async () => {
+    hooks.afterRead = undefined;
+    await writeFile(join(v.path, "checklists/launch.md"), LIST.replace("- [ ] deploy", "- [x] deploy"));
+  };
+  await editChecklist([v], "set_checked", { path: "checklists/launch.md", section: "Prep", item: "write docs", checked: true });
+  const text = await read("checklists/launch.md");
+  assert.match(text, /- \[x\] write docs/);
+  assert.match(text, /- \[x\] deploy/);
+});
+
+test("a file that keeps changing is refused without log or write", async () => {
+  const { v, rows } = await setup();
+  const { hooks } = await import("../src/checklisttools.ts");
+  let n = 0;
+  hooks.afterRead = async () => {
+    await writeFile(join(v.path, "checklists/launch.md"), LIST + `- [ ] x${n++}\n`);
+  };
+  try {
+    await assert.rejects(editChecklist([v], "set_checked", { path: "checklists/launch.md", section: "Prep", item: "write docs", checked: true }), /changed while editing/);
+  } finally {
+    hooks.afterRead = undefined;
+  }
+  assert.equal(rows().length, 0);
+});
+
+test("non-UTF-8 file is refused untouched and unlogged; list skips it", async () => {
+  const { v, rows } = await setup();
+  const bad = Buffer.concat([Buffer.from("---\nchecklist: true\n---\n# Bad\n\n- [ ] caf"), Buffer.from([0xe9]), Buffer.from("\n")]);
+  await writeFile(join(v.path, "checklists/bad.md"), bad);
+  await assert.rejects(editChecklist([v], "add_item", { path: "checklists/bad.md", text: "y" }), /checklists\/bad\.md is not UTF-8 text/);
+  assert.deepEqual(await readFile(join(v.path, "checklists/bad.md")), bad);
+  assert.equal(rows().length, 0);
+  assert.deepEqual((await listChecklists([v])).map((c) => c.path), ["checklists/launch.md"]);
+});
+
+test("rows log trimmed section names", async () => {
+  const { v, rows } = await setup();
+  await editChecklist([v], "add_item", { path: "checklists/launch.md", section: " Prep ", text: "pack " });
+  assert.equal(rows()[0].section, "Prep");
+});

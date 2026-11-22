@@ -15,19 +15,34 @@ type Spec = { op: ChecklistOp; row: (before: string, stem: string) => Row };
 export type ToolArgs = { path: string; vault?: string; section?: string; item?: string; text?: string; title?: string; to?: string; after?: string; checked?: boolean; occurrence?: number; direction?: MoveDirection };
 export type EditResult = WriteResult & { changed: boolean };
 
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/** Test seam: runs after each pre-write read of the file in an edit. */
+export const hooks: { afterRead?: () => Promise<void> } = {};
+
+async function readText(abs: string, rel: string): Promise<string> {
+  try {
+    return utf8.decode(await readFile(abs));
+  } catch (e) {
+    if (e instanceof TypeError) throw new VaultError(`${posix(rel)} is not UTF-8 text`);
+    throw e;
+  }
+}
+
 const stemOf = (rel: string) => basename(rel).replace(/\.md$/i, "");
 const posix = (rel: string) => rel.split(sep).join("/");
 
 function spec(tool: string, a: ToolArgs): Spec {
-  const section = a.section ?? null;
-  const ref: ItemRef = { section, item: a.item!, occurrence: a.occurrence ?? 0 };
+  const raw = a.section ?? null;
+  const section = a.section === undefined ? null : flatten(a.section);
+  const ref: ItemRef = { section: raw, item: a.item!, occurrence: a.occurrence ?? 0 };
   const item = flatten(a.item ?? "");
   const row = (action: string, r: Partial<Row> = {}): Spec["row"] => () => ({ section, item: null, old_text: null, action, ...r });
   switch (tool) {
     case "add_section":
       return { op: { op: "addSection", title: a.title!, after: a.after ?? null }, row: row("added", { section: flatten(a.title!) }) };
     case "add_item":
-      return { op: { op: "addItem", section, text: a.text!, after: a.after === undefined ? null : { section, item: a.after, occurrence: a.occurrence ?? 0 } }, row: row("added", { item: flatten(a.text!) }) };
+      return { op: { op: "addItem", section: raw, text: a.text!, after: a.after === undefined ? null : { section: raw, item: a.after, occurrence: a.occurrence ?? 0 } }, row: row("added", { item: flatten(a.text!) }) };
     case "set_checked":
       return { op: { op: "setChecked", ref, checked: a.checked! }, row: row(a.checked ? "checked" : "unchecked", { item }) };
     case "rename_item":
@@ -73,18 +88,33 @@ export async function editChecklist(vaults: Vault[], tool: string, a: ToolArgs):
   const { vault, abs, rel } = await locate(vaults, a.path, a.vault);
   await requireRepo(vault);
   return withVaultLock(vault, async () => {
-    const before = await readFile(abs, "utf8");
-    if (!isChecklist(before)) throw new VaultError(`${a.path} is not a checklist`);
-    const after = applyOp(op, before);
-    if (after === before) return { path: rel, committed: false, snapshot: false, changed: false };
-    checkSize(after);
+    const first = await readText(abs, rel);
+    if (!isChecklist(first)) throw new VaultError(`${a.path} is not a checklist`);
+    if (applyOp(op, first) === first) return { path: rel, committed: false, snapshot: false, changed: false };
     const { committed: snapshot } = await snapshotIfDirty(vault, rel);
+    const read = async () => {
+      const text = await readText(abs, rel);
+      await hooks.afterRead?.();
+      return text;
+    };
+    let before = await read();
+    let after = applyOp(op, before);
+    for (let attempt = 0; ; attempt++) {
+      const now = await read();
+      if (now === before) break;
+      if (attempt > 0) throw new VaultError(`${a.path} changed while editing; retry`);
+      before = now;
+      after = applyOp(op, before);
+    }
+    if (after === before) return { path: rel, committed: false, snapshot, changed: false };
+    checkSize(after);
     const db = openDb();
     try {
       logRow(db, vault, rel, row(before, stemOf(rel)));
     } finally {
       db.close();
     }
+    if ((await readText(abs, rel)) !== before) throw new VaultError(`${a.path} changed while editing; retry`);
     await writeFile(abs, after);
     return { ...(await commit(vault, rel, tool, snapshot)), changed: true };
   });
@@ -116,7 +146,7 @@ export async function createChecklist(vaults: Vault[], title: string, sections: 
 /** Title, sections and items of one checklist file. */
 export async function getChecklist(vaults: Vault[], input: string, vaultName?: string): Promise<Checklist> {
   const { abs, rel } = await locate(vaults, input, vaultName);
-  const text = await readFile(abs, "utf8");
+  const text = await readText(abs, rel);
   if (!isChecklist(text)) throw new VaultError(`${input} is not a checklist`);
   return parseChecklist(text, stemOf(rel));
 }
@@ -137,7 +167,13 @@ export async function listChecklists(vaults: Vault[], vaultName?: string): Promi
       await handle.close();
     }
     if (!isChecklist(head)) continue;
-    const parsed = parseChecklist(await readFile(abs, "utf8"), stemOf(rel));
+    let text: string;
+    try {
+      text = utf8.decode(await readFile(abs));
+    } catch {
+      continue;
+    }
+    const parsed = parseChecklist(text, stemOf(rel));
     const items = parsed.sections.flatMap((s) => s.items);
     found.push({ path: posix(rel), title: parsed.title, done: items.filter((i) => i.checked).length, total: items.length, mtime: (await stat(abs)).mtimeMs });
   }

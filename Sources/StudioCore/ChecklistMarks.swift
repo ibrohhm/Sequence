@@ -21,7 +21,7 @@ public struct ChecklistMarks: Equatable {
         var ticked: Set<ItemKey> = []
         for row in claude {
             guard let item = row.item else {
-                if row.action == "renamed", let old = row.oldText {
+                if row.action == "renamed", row.section != nil, let old = row.oldText {
                     for key in new.keys where key.section == old {
                         new[ItemKey(section: row.section, text: key.text)] = new.removeValue(forKey: key)
                     }
@@ -32,7 +32,7 @@ public struct ChecklistMarks: Equatable {
                 }
                 continue
             }
-            let key = ItemKey(section: row.section, text: item)
+            let key = ItemKey(section: row.section, text: item.trimmingCharacters(in: .whitespaces))
             switch row.action {
             case "added": new[key] = row.time
             case "unchecked":
@@ -43,7 +43,7 @@ public struct ChecklistMarks: Equatable {
                 ticked.insert(key)
             case "renamed":
                 guard let old = row.oldText else { break }
-                let oldKey = ItemKey(section: row.section, text: old)
+                let oldKey = ItemKey(section: row.section, text: old.trimmingCharacters(in: .whitespaces))
                 if let time = new.removeValue(forKey: oldKey) { new[key] = time }
                 if ticked.remove(oldKey) != nil { ticked.insert(key) }
             default: break
@@ -53,7 +53,7 @@ public struct ChecklistMarks: Equatable {
         var present: Set<ItemKey> = []
         for section in checklist.sections {
             for item in section.items {
-                let key = ItemKey(section: section.title, text: item.text)
+                let key = ItemKey(section: section.title, text: item.text.trimmingCharacters(in: .whitespaces))
                 present.insert(key)
                 if item.checked { checked.insert(key) }
             }
@@ -70,7 +70,8 @@ public struct ChecklistMarks: Equatable {
         guard let latest = rows.map(\.time).max() else { return nil }
         let parts = [("checked", "ticked"), ("added", "added"), ("unchecked", "unticked"), ("renamed", "renamed"), ("moved", "moved"), ("deleted", "deleted")]
             .compactMap { action, verb -> String? in
-                let n = rows.filter { $0.action == action }.count
+                let itemOnly = ["checked", "added", "unchecked"].contains(action)
+                let n = rows.filter { $0.action == action && (!itemOnly || $0.item != nil) }.count
                 return n > 0 ? "\(verb) \(n)" : nil
             }
         guard !parts.isEmpty else { return nil }

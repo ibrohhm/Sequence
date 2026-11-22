@@ -408,7 +408,7 @@ struct ChecklistDetailView: View {
         switch confirm {
         case .item(let ref): return "Delete “\(ref.item)”?"
         case .section(let title, let items): return "Delete section “\(title)” and \(items) \(items == 1 ? "item" : "items")?"
-        case .checklist: return "Move \(entry.url.lastPathComponent) to Trash?"
+        case .checklist: return "Move \(entry.url.lastPathComponent) to Trash?" + (readOnly ? " Unsaved changes in the editor will be lost." : "")
         case nil: return ""
         }
     }
