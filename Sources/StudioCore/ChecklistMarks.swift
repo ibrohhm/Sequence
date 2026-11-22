@@ -74,10 +74,18 @@ public struct ChecklistMarks: Equatable {
                 return n > 0 ? "\(verb) \(n)" : nil
             }
         guard !parts.isEmpty else { return nil }
+        let list = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts[0]
+        return "Claude \(list), \(ago(latest, now: now))"
+    }
+
+    /// The chip on an item Claude added or un-checked, like "new · Claude 12m ago".
+    public static func newChip(_ time: Date, now: Date) -> String { "new · Claude \(ago(time, now: now))" }
+
+    /// English abbreviated relative time, like "12m ago".
+    public static func ago(_ time: Date, now: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = Locale(identifier: "en_US")
         formatter.unitsStyle = .abbreviated
-        let list = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts[0]
-        return "Claude \(list), \(formatter.localizedString(for: latest, relativeTo: now))"
+        return formatter.localizedString(for: time, relativeTo: now)
     }
 }

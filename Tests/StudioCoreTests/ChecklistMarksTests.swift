@@ -57,6 +57,11 @@ struct ChecklistMarksTests {
         #expect(marks.summary == "Claude ticked 2 and added 1, 12m ago")
     }
 
+    @Test func newChipUsesSummaryTimeStyle() {
+        #expect(ChecklistMarks.newChip(now.addingTimeInterval(-720), now: now) == "new · Claude 12m ago")
+        #expect(ChecklistMarks.ago(now.addingTimeInterval(-7200), now: now) == "2h ago")
+    }
+
     @Test func tickedThenUserUntickedNotCounted() {
         let marks = ChecklistMarks.compute([row("checked", item: "Hat")], checklist: list([("Pack", [("Hat", false)])]), now: now)
         #expect(marks.claudeChecks.isEmpty)

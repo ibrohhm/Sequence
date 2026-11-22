@@ -7,6 +7,8 @@ struct ChecklistDetailView: View {
     let entry: ChecklistEntry
     let vaultName: String
     let readOnly: Bool
+    /// Claude's changes since the checklist was last seen.
+    let marks: ChecklistMarks?
     /// Folded section titles (`""` = implicit group).
     @State private var folded: Set<String> = []
     /// Sections whose checked items are shown.
@@ -150,7 +152,7 @@ struct ChecklistDetailView: View {
 
     private var meta: String {
         let groups = checklist.sections.filter { $0.title != nil }.count
-        return [vaultName, "\(groups) \(groups == 1 ? "group" : "groups")"].joined(separator: "  ·  ")
+        return ([vaultName, "\(groups) \(groups == 1 ? "group" : "groups")"] + [marks?.summary].compactMap { $0 }).joined(separator: "  ·  ")
     }
 
     private var readOnlyNotice: some View {
@@ -179,7 +181,7 @@ struct ChecklistDetailView: View {
                 itemRow(section, index: i)
             }
             if section.done > 0 {
-                doneRow(section.done, shown: doneShown.contains(key)) {
+                doneRow(section.done, byClaude: marks?.claudeChecks[key] ?? 0, shown: doneShown.contains(key)) {
                     if doneShown.contains(key) { doneShown.remove(key) } else { doneShown.insert(key) }
                     listFocused = true
                 }
@@ -204,6 +206,7 @@ struct ChecklistDetailView: View {
                         .font(.system(size: 9, weight: .semibold)).foregroundStyle(model.theme.subtitleText).frame(width: 10)
                     Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(model.theme.strongText).lineLimit(1)
                     Text("\(section.done)/\(section.total)").font(.system(size: 11, weight: .medium)).foregroundStyle(model.theme.subtitleText)
+                    if folded.contains(key), let new = marks?.newPerSection[key], new > 0 { ChecklistMarkChip(text: "\(new) new", new: true) }
                 }
                 .contentShape(Rectangle())
             }
@@ -222,11 +225,12 @@ struct ChecklistDetailView: View {
         .padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 4)
     }
 
-    private func doneRow(_ count: Int, shown: Bool, toggle: @escaping () -> Void) -> some View {
+    private func doneRow(_ count: Int, byClaude: Int, shown: Bool, toggle: @escaping () -> Void) -> some View {
         Button(action: toggle) {
             HStack(spacing: 8) {
                 Text("✓").font(.system(size: 11, weight: .bold)).foregroundStyle(model.theme.segmentText).frame(width: 15)
                 Text("\(count) done  ·  \(shown ? "hide" : "show")").font(.system(size: 13)).foregroundStyle(model.theme.subtitleText)
+                if byClaude > 0 { ChecklistMarkChip(text: "\(byClaude) by Claude", new: false) }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6).padding(.vertical, 5)
@@ -239,6 +243,7 @@ struct ChecklistDetailView: View {
         let item = section.items[index]
         if editing == .item(section: section.title, index: index) { editRow() } else {
             ChecklistItemRow(item: item, current: cursor == item.line && listFocused, readOnly: readOnly,
+                             mark: marks?.newItems[ItemKey(section: section.title, text: item.text)],
                              menu: readOnly ? [] : itemMenu(section, index),
                              onTick: { tick(item.line) },
                              onSelect: { cursor = item.line; listFocused = true },

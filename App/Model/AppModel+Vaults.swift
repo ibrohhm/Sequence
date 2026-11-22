@@ -97,7 +97,7 @@ extension AppModel {
 
     private func folderChanged() {
         rescan()
-        if showChecklists { checklists.refresh(root: rootFolder) }
+        if showChecklists { checklists.refresh(root: rootFolder, vault: activeVault?.id) }
         guard let session else { return }
         switch session.diskDidChange() {
         case .none: break
