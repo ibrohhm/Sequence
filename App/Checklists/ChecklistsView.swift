@@ -6,26 +6,31 @@ struct ChecklistsView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var list: ChecklistsModel
     @State private var doneOpen = false
+    @State private var creating = false
+    @State private var newTitle = ""
+    @FocusState private var titleFocused: Bool
 
     private var vaultName: String { model.activeVault?.name ?? model.rootFolder?.lastPathComponent ?? "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Checklists").font(.system(size: 20, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
-                .frame(height: 29)
+            HStack {
+                Text("Checklists").font(.system(size: 20, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+                Spacer(minLength: 0)
+                if model.rootFolder != nil { newButton }
+            }
+            .frame(height: 29)
             if model.rootFolder == nil {
                 message("Open a vault to keep checklists.")
-            } else if list.loaded && list.entries.isEmpty {
+            } else if list.loaded && list.entries.isEmpty && !creating {
                 message("No checklists in \(vaultName) yet. A checklist is a markdown file with checklist: true in its front matter.")
             } else {
                 HStack(alignment: .top, spacing: 12) {
                     sidebar.frame(width: 300).frame(maxHeight: .infinity, alignment: .top).pane(model.theme)
                     Group {
                         if let entry = list.current {
-                            ChecklistDetailView(entry: entry, vaultName: vaultName, readOnly: editorHasUnsavedChanges(entry)) { op in
-                                if let failure = list.apply(op, to: entry) { model.notice = failure }
-                            }
-                            .id(entry.relPath)
+                            ChecklistDetailView(entry: entry, vaultName: vaultName, readOnly: editorHasUnsavedChanges(entry))
+                                .id(entry.relPath)
                         } else {
                             Color.clear
                         }
@@ -37,7 +42,40 @@ struct ChecklistsView: View {
         }
         .padding(.horizontal, 24).padding(.vertical, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear { list.refresh(root: model.rootFolder) }
+    }
+
+    /// "+ New checklist", also ⌘N while the page shows.
+    private var newButton: some View {
+        Button { newTitle = ""; creating = true; titleFocused = true } label: {
+            Text("+  New checklist").font(.system(size: 12, weight: .medium)).foregroundStyle(model.theme.segmentText)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).strokeBorder(model.theme.outlineStroke, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("n")
+    }
+
+    /// Inline title row at the top of the list: ⏎ creates the file, esc cancels.
+    private var titleRow: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            TextField("Checklist title", text: $newTitle)
+                .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(model.theme.segmentTextSelected)
+                .focused($titleFocused)
+                .onSubmit(create)
+                .onExitCommand { creating = false }
+            Text("⏎ create · esc cancel").font(.system(size: 11)).foregroundStyle(model.theme.subtitleText)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 7).strokeBorder(model.theme.outlineStroke, lineWidth: 1))
+        .onAppear { titleFocused = true }
+    }
+
+    private func create() {
+        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        creating = false
+        guard !title.isEmpty else { return }
+        do { try list.create(title: title) } catch { model.notice = "Could not create the checklist: \(error.localizedDescription)" }
     }
 
     /// True when the editor holds this file with edits that are not saved, so ticks would fight them.
@@ -58,6 +96,7 @@ struct ChecklistsView: View {
                 Text("\(vaultName)  ·  \(list.entries.count) \(list.entries.count == 1 ? "checklist" : "checklists")")
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(model.theme.subtitleText).lineLimit(1)
                     .padding(.horizontal, 8).padding(.bottom, 2)
+                if creating { titleRow }
                 ForEach(list.active, id: \.relPath) { row($0) }
                 if !list.done.isEmpty {
                     Button { doneOpen.toggle() } label: {

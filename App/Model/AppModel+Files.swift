@@ -39,6 +39,20 @@ extension AppModel {
         searching = true
     }
 
+    /// Shows the file tree with `url`'s folders expanded and its folder focused.
+    func revealInSidebar(_ url: URL) {
+        guard let rootFolder else { return }
+        jumpToFile()
+        searching = false
+        let root = rootFolder.standardizedFileURL.path
+        var folder = url.deletingLastPathComponent().standardizedFileURL
+        sidebarFocus = folder
+        while folder.path.hasPrefix(root + "/") {
+            setExpanded(folder, true)
+            folder = folder.deletingLastPathComponent()
+        }
+    }
+
     func toggleSearch() {
         closePlayground()
         showTasks = false

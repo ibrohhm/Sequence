@@ -85,7 +85,7 @@ public struct Checklist: Equatable, Sendable {
         return name.isEmpty ? nil : name
     }
 
-    private static func item(_ line: String, _ index: Int) -> ChecklistItem? {
+    static func item(_ line: String, _ index: Int) -> ChecklistItem? {
         let rest = line.drop { $0 == " " || $0 == "\t" }
         guard rest.count >= 6, rest.first == "-" || rest.first == "*" else { return nil }
         let chars = Array(rest.prefix(6))

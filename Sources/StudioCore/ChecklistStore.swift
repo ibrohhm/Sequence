@@ -12,6 +12,9 @@ public struct ChecklistEntry: Equatable, Sendable {
     public var relPath: String
     public var checklist: Checklist
     public var modified: Date
+    public init(url: URL, relPath: String, checklist: Checklist, modified: Date) {
+        self.url = url; self.relPath = relPath; self.checklist = checklist; self.modified = modified
+    }
 }
 
 /// Finds, edits and creates checklist files.
@@ -34,8 +37,13 @@ public enum ChecklistStore {
 
     /// Re-reads the file, applies the edit and writes it atomically when the text changed; throws with the file untouched, including `ChecklistStoreError.notUTF8` for a non-UTF-8 file.
     public static func apply(_ op: ChecklistOp, at url: URL) throws -> Checklist {
+        try edit(at: url) { try Checklist.apply(op, to: $0) }
+    }
+
+    /// Like `apply`, for any text change, e.g. a multi-line paste written in one go.
+    public static func edit(at url: URL, _ change: (String) throws -> String) throws -> Checklist {
         guard let text = String(data: try Data(contentsOf: url), encoding: .utf8) else { throw ChecklistStoreError.notUTF8 }
-        let updated = try Checklist.apply(op, to: text)
+        let updated = try change(text)
         if updated != text { try updated.write(to: url, atomically: true, encoding: .utf8) }
         return Checklist.parse(updated, fileStem: url.deletingPathExtension().lastPathComponent)
     }
