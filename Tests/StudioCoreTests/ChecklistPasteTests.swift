@@ -23,6 +23,18 @@ struct ChecklistPasteTests {
         #expect(ChecklistPaste.sectionName("fix #12") == nil)
     }
 
+    @Test func multiLineTextIsNeverASectionName() {
+        // A pasted block that starts with a heading must be split into lines, not swallowed as one section title.
+        #expect(ChecklistPaste.sectionName("## Pack\n- [ ] a") == nil)
+        #expect(ChecklistPaste.sectionName("# Pack\r\nb") == nil)
+    }
+
+    @Test func pasteStartingWithHeadingAddsSectionWithItsItems() throws {
+        let result = try Checklist.paste(ChecklistPaste.lines("## Home\n- [ ] Keys\n- [x] Wallet"), section: "Pack", after: nil, into: doc)
+        let home = Checklist.parse(result.text, fileStem: "x").sections.first { $0.title == "Home" }
+        #expect(home?.items.map(\.text) == ["Keys", "Wallet"] && home?.items.map(\.checked) == [false, true])
+    }
+
     @Test func refCountsEarlierSameTextItems() {
         let list = Checklist.parse("- [ ] A\n- [x] B\n- [ ]  A \n", fileStem: "x")
         #expect(list.sections[0].ref(2) == ItemRef(section: nil, item: "A", occurrence: 1))

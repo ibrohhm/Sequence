@@ -34,12 +34,6 @@ final class ChecklistsModel: ObservableObject {
         }
     }
 
-    /// Applies `op` to the file; returns the updated checklist, or nil after passing the error text to `failed`.
-    @discardableResult
-    func apply(_ op: ChecklistOp, to entry: ChecklistEntry, failed: (String) -> Void) -> Checklist? {
-        edit(entry, failed: failed) { try Checklist.apply(op, to: $0) }
-    }
-
     /// Writes `change` to the file and patches `entries` from the result; the folder watcher re-indexes later.
     @discardableResult
     func edit(_ entry: ChecklistEntry, failed: (String) -> Void, _ change: (String) throws -> String) -> Checklist? {
@@ -78,9 +72,6 @@ final class ChecklistsModel: ObservableObject {
         entries.removeAll { $0.relPath == relPath }
         if current == nil { selected = (active.first ?? entries.first)?.relPath }
     }
-
-    /// The `ItemRef` for the item at `index` in `section`.
-    static func ref(_ section: ChecklistSection, _ index: Int) -> ItemRef { section.ref(index) }
 
     /// Folded section titles of a checklist (`""` = the implicit group), saved under `<vaultID>/<relPath>`.
     static func folded(vault: UUID?, relPath: String) -> Set<String> {

@@ -24,8 +24,9 @@ public enum ChecklistPaste {
         }
     }
 
-    /// The section name when an add row starts with `# ` or `## `, else nil.
+    /// The section name when a one-line add row starts with `# ` or `## `, else nil (multi-line text goes through `lines`).
     public static func sectionName(_ text: String) -> String? {
+        if text.contains(where: \.isNewline) { return nil }
         let line = text.trimmingCharacters(in: .whitespaces)
         for prefix in ["## ", "# "] where line.hasPrefix(prefix) {
             let name = line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)

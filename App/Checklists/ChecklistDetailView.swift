@@ -19,7 +19,8 @@ struct ChecklistDetailView: View {
     @FocusState private var listFocused: Bool
     @FocusState private var editFocused: Bool
 
-    private var checklist: Checklist { entry.checklist }
+    /// Read live from the model so closures kept by AppKit (the ⌘V monitor) never act on an older parse.
+    private var checklist: Checklist { model.checklists.entries.first { $0.relPath == entry.relPath }?.checklist ?? entry.checklist }
 
     /// What the inline field edits; items are addressed by section title and index.
     private enum Editing: Equatable {
@@ -111,7 +112,10 @@ struct ChecklistDetailView: View {
         .onChange(of: text) { _, value in
             guard value.contains(where: \.isNewline) else { return }
             switch editing {
-            case .item, .draft: commit()
+            case .item, .draft, .newSection:
+                commit()
+                // A failed write keeps the row open; drop the line break so the next keystroke does not commit again.
+                if editing != nil, text.contains(where: \.isNewline) { text = text.components(separatedBy: .newlines).joined(separator: " ") }
             default: break
             }
         }
@@ -266,7 +270,7 @@ struct ChecklistDetailView: View {
                                 placeholder: editing == .newSection ? "Section name" : (isItem ? "New item" : "Name"),
                                 sectionChip: chip,
                                 hint: isItem ? "⏎ next item  ·  Tab into section above" : (editing == .newSection ? "⏎ add section" : "⏎ save  ·  esc cancel"),
-                                onSubmit: commit, onCancel: leave, onTab: tab, onDeleteEmpty: deleteEmpty)
+                                onSubmit: commit, onCancel: leave, onTab: tab, onDeleteEmpty: deleteEmpty, onPaste: paste)
     }
 
     // MARK: Editing
@@ -322,6 +326,16 @@ struct ChecklistDetailView: View {
         case .section(let title):
             if run(.renameSection(title, to: value)) != nil { leave() }
         case .newSection:
+            if value.contains(where: \.isNewline) {
+                let lines = ChecklistPaste.lines(value)
+                guard !lines.isEmpty else { leave(); return }
+                let last = checklist.sections.last?.title
+                var next: (section: String?, after: Int?) = (last, nil)
+                if edit({ let r = try Checklist.paste(lines, section: last, after: nil, into: $0); next = (r.section, r.after); return r.text }) != nil {
+                    start(.draft(section: next.section, after: next.after))
+                }
+                return
+            }
             let name = ChecklistPaste.sectionName(value) ?? value.trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { leave(); return }
             if run(.addSection(title: name, after: nil)) != nil { start(.draft(section: name, after: nil)) }
@@ -341,22 +355,37 @@ struct ChecklistDetailView: View {
         case .item(let title, let index):
             guard let section = group(title), index < section.items.count else { return }
             let name = text
+            let before = checklist.sections.map(\.title)
             let updated = edit {
                 let renamed = try Checklist.apply(.renameItem(section.ref(index), to: name), to: $0)
                 guard let moved = Checklist.parse(renamed, fileStem: "").sections.first(where: { $0.title == title }) else { return renamed }
                 return try Checklist.apply(.moveItem(moved.ref(index), back ? .outToNext : .intoAbove), to: renamed)
             }
-            if let updated { leave(); follow(from: title, back ? .outToNext : .intoAbove, in: updated) }
+            if let updated { leave(); follow(from: title, back ? .outToNext : .intoAbove, before: before, in: updated) }
         default: break
         }
     }
 
-    /// ⌫ in an empty field: drops an empty new row, deletes an item renamed to nothing.
+    /// ⌫ in an empty field: deletes an item whose stored text is empty; otherwise leaves the row (a renamed item keeps its old text).
     private func deleteEmpty() {
-        if case .item(let title, let index) = editing, let section = group(title), index < section.items.count {
+        if case .item(let title, let index) = editing, let section = group(title), index < section.items.count,
+           section.items[index].text.trimmingCharacters(in: .whitespaces).isEmpty {
             if run(.deleteItem(section.ref(index))) != nil { leave() }
-        } else if case .draft = editing {
+        } else {
             leave()
+        }
+    }
+
+    /// A paste into the field: multi-line text is written as items and sections at once; one line is ordinary typing.
+    private func paste(_ pasted: String) -> Bool {
+        guard pasted.contains(where: \.isNewline) else { return false }
+        switch editing {
+        case .item, .draft, .newSection:
+            text += pasted
+            commit()
+            if editing != nil, text.contains(where: \.isNewline) { text = text.components(separatedBy: .newlines).joined(separator: " ") }
+            return true
+        default: return false
         }
     }
 
@@ -381,7 +410,7 @@ struct ChecklistDetailView: View {
 
     // MARK: Writes
 
-    /// Writes one op; returns the updated checklist (the `entry` property still holds the old one until the next render).
+    /// Writes one op; returns the updated checklist.
     @discardableResult private func run(_ op: ChecklistOp) -> Checklist? {
         edit { try Checklist.apply(op, to: $0) }
     }
@@ -408,6 +437,7 @@ struct ChecklistDetailView: View {
     }
 
     private func move(_ section: ChecklistSection, _ index: Int, _ direction: MoveDirection) {
+        let before = checklist.sections.map(\.title)
         guard let updated = run(.moveItem(section.ref(index), direction)) else { return }
         if direction == .up || direction == .down {
             cursor = updated.sections.first(where: { $0.title == section.title }).flatMap { s in
@@ -415,13 +445,12 @@ struct ChecklistDetailView: View {
                 return s.items.indices.contains(to) ? s.items[to].line : nil
             } ?? cursor
         } else {
-            follow(from: section.title, direction, in: updated)
+            follow(from: section.title, direction, before: before, in: updated)
         }
     }
 
     /// Puts the cursor on an item that moved into the group above (its last item) or below (its first).
-    private func follow(from title: String?, _ direction: MoveDirection, in updated: Checklist) {
-        let before = checklist.sections.map(\.title)
+    private func follow(from title: String?, _ direction: MoveDirection, before: [String?], in updated: Checklist) {
         guard let from = before.firstIndex(where: { $0 == title }) else { return }
         let near = from + (direction == .intoAbove ? -1 : 1)
         let groups = updated.sections

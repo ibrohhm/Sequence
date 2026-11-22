@@ -126,6 +126,9 @@ struct ChecklistEditRow: View {
     let onCancel: () -> Void
     let onTab: (_ back: Bool) -> Void
     let onDeleteEmpty: () -> Void
+    /// Gets ⌘V text first; returns true when it took the paste (multi-line), false to paste normally.
+    let onPaste: (String) -> Bool
+    @State private var monitor: Any?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -158,6 +161,19 @@ struct ChecklistEditRow: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 5)
         .background(RoundedRectangle(cornerRadius: 6).strokeBorder(model.theme.outlineStroke, lineWidth: 1))
+        .onAppear {
+            // The field editor would flatten or keep newlines unpredictably, so ⌘V is read from the pasteboard before it gets there.
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard focused.wrappedValue, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                      event.charactersIgnoringModifiers == "v", let pasted = NSPasteboard.general.string(forType: .string),
+                      onPaste(pasted) else { return event }
+                return nil
+            }
+        }
+        .onDisappear {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }
 
