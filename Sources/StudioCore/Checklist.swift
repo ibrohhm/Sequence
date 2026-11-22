@@ -29,27 +29,48 @@ public struct Checklist: Equatable, Sendable {
         SlackNote.frontMatter(text.replacingOccurrences(of: "\r\n", with: "\n"))["checklist"] == "true"
     }
 
-    /// Title, sections and items of a checklist file; `fileStem` names it when there is no `# ` heading.
-    public static func parse(_ text: String, fileStem: String) -> Checklist {
-        let lines = text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+    enum LineKind: Equatable {
+        case plain, section(String), title(String), item(ChecklistItem)
+    }
+
+    static func splitLines(_ text: String) -> [String] {
+        text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+    }
+
+    /// Classifies every line; front matter and ``` fenced lines are `.plain`. Also returns where the body starts.
+    static func classify(_ lines: [String]) -> (bodyStart: Int, kinds: [LineKind]) {
         var start = 0
         if lines.first?.trimmingCharacters(in: .whitespaces) == "---",
            let close = lines.indices.dropFirst().first(where: { lines[$0].trimmingCharacters(in: .whitespaces) == "---" }) {
             start = close + 1
         }
-        var title: String?
-        var sections: [ChecklistSection] = [ChecklistSection(title: nil, line: nil, items: [])]
+        var kinds = [LineKind](repeating: .plain, count: lines.count)
         var fenced = false
         for index in start..<lines.count {
             let line = lines[index]
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { fenced.toggle(); continue }
             if fenced { continue }
             if line.hasPrefix("## "), let name = heading(line, 3) {
-                sections.append(ChecklistSection(title: name, line: index, items: []))
-            } else if title == nil, line.hasPrefix("# "), let name = heading(line, 2) {
-                title = name
+                kinds[index] = .section(name)
+            } else if line.hasPrefix("# "), let name = heading(line, 2) {
+                kinds[index] = .title(name)
             } else if let item = item(line, index) {
-                sections[sections.count - 1].items.append(item)
+                kinds[index] = .item(item)
+            }
+        }
+        return (start, kinds)
+    }
+
+    /// Title, sections and items of a checklist file; `fileStem` names it when there is no `# ` heading.
+    public static func parse(_ text: String, fileStem: String) -> Checklist {
+        var title: String?
+        var sections: [ChecklistSection] = [ChecklistSection(title: nil, line: nil, items: [])]
+        for (index, kind) in classify(splitLines(text)).kinds.enumerated() {
+            switch kind {
+            case .section(let name): sections.append(ChecklistSection(title: name, line: index, items: []))
+            case .title(let name): if title == nil { title = name }
+            case .item(let item): sections[sections.count - 1].items.append(item)
+            case .plain: break
             }
         }
         if sections[0].items.isEmpty { sections.removeFirst() }

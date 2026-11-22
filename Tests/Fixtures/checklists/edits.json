@@ -1,0 +1,586 @@
+[
+  {
+    "name": "toggle-on",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "two",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [x] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "toggle-off",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "one",
+        "occurrence": 0
+      },
+      "checked": false
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "toggle-duplicate-second",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n- [ ] x\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "x",
+        "occurrence": 1
+      },
+      "checked": true
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n- [x] x\n"
+  },
+  {
+    "name": "toggle-missing",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "nope",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "error": "Item \"nope\" not found in section \"a\""
+  },
+  {
+    "name": "toggle-missing-section",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "zzz",
+        "item": "one",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "error": "Section \"zzz\" not found"
+  },
+  {
+    "name": "toggle-in-fence-error",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n```\n- [ ] ghost\n```\n- [ ] real\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "ghost",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "error": "Item \"ghost\" not found in section \"a\""
+  },
+  {
+    "name": "star-and-indent-kept",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n  * [ ] x\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "x",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n  * [x] x\n"
+  },
+  {
+    "name": "tab-indented-toggle",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n\t- [ ] x\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "x",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n\t- [x] x\n"
+  },
+  {
+    "name": "item-empty-text-toggle",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] \n- [ ] y\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] \n- [ ] y\n"
+  },
+  {
+    "name": "implicit-section-toggle",
+    "input": "---\nchecklist: true\n---\n- [ ] x\n\n## a\n- [ ] x\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": null,
+        "item": "x",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "expected": "---\nchecklist: true\n---\n- [x] x\n\n## a\n- [ ] x\n"
+  },
+  {
+    "name": "add-item-after",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "new",
+      "after": {
+        "section": "a",
+        "item": "one",
+        "occurrence": 0
+      }
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] new\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "add-item-after-keeps-indent",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n  * [ ] x\n",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "y",
+      "after": {
+        "section": "a",
+        "item": "x",
+        "occurrence": 0
+      }
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n  * [ ] x\n  * [ ] y\n"
+  },
+  {
+    "name": "add-item-section-end",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "new",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n- [ ] new\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "add-item-empty-section",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n\n## b\n- [ ] x\n",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "n",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] n\n\n## b\n- [ ] x\n"
+  },
+  {
+    "name": "add-item-crlf",
+    "input": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [ ] x\r\n",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "y",
+      "after": null
+    },
+    "expected": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [ ] x\r\n- [ ] y\r\n"
+  },
+  {
+    "name": "add-item-crlf-no-trailing-newline",
+    "input": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [ ] x",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "y",
+      "after": null
+    },
+    "expected": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [ ] x\r\n- [ ] y"
+  },
+  {
+    "name": "add-item-no-trailing-newline",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "y",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n- [ ] y"
+  },
+  {
+    "name": "add-item-flattens-newlines",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": " y\nz \n",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n- [ ] y z\n"
+  },
+  {
+    "name": "add-item-missing-section",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addItem",
+      "section": "zzz",
+      "text": "y",
+      "after": null
+    },
+    "error": "Section \"zzz\" not found"
+  },
+  {
+    "name": "add-item-implicit-empty",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n",
+    "op": {
+      "op": "addItem",
+      "section": null,
+      "text": "y",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n- [ ] y\n\n## a\n- [ ] x\n"
+  },
+  {
+    "name": "empty-file-add-item",
+    "input": "",
+    "op": {
+      "op": "addItem",
+      "section": null,
+      "text": "x",
+      "after": null
+    },
+    "expected": "- [ ] x\n"
+  },
+  {
+    "name": "empty-file-add-section",
+    "input": "",
+    "op": {
+      "op": "addSection",
+      "title": "a",
+      "after": null
+    },
+    "expected": "## a\n"
+  },
+  {
+    "name": "front-matter-only-add-item",
+    "input": "---\nchecklist: true\n---\n",
+    "op": {
+      "op": "addItem",
+      "section": null,
+      "text": "x",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n- [ ] x\n"
+  },
+  {
+    "name": "front-matter-only-add-section",
+    "input": "---\nchecklist: true\n---\n",
+    "op": {
+      "op": "addSection",
+      "title": "a",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n\n## a\n"
+  },
+  {
+    "name": "add-section-end",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addSection",
+      "title": "c",
+      "after": null
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n\n## c\n"
+  },
+  {
+    "name": "add-section-after",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addSection",
+      "title": "c",
+      "after": "a"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## c\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "add-section-exists",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addSection",
+      "title": "a",
+      "after": null
+    },
+    "error": "Section \"a\" already exists"
+  },
+  {
+    "name": "add-section-after-missing",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addSection",
+      "title": "c",
+      "after": "zzz"
+    },
+    "error": "Section \"zzz\" not found"
+  },
+  {
+    "name": "rename-item",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "renameItem",
+      "ref": {
+        "section": "a",
+        "item": "two",
+        "occurrence": 0
+      },
+      "to": "deux"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] deux\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "rename-flattens-newlines",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "renameItem",
+      "ref": {
+        "section": "a",
+        "item": "two",
+        "occurrence": 0
+      },
+      "to": "  deux\nthree\r\nfour  "
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] deux three four\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "rename-section",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "renameSection",
+      "section": "a",
+      "to": "alpha"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## alpha\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "rename-section-exists",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "renameSection",
+      "section": "a",
+      "to": "b"
+    },
+    "error": "Section \"b\" already exists"
+  },
+  {
+    "name": "rename-title",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "renameTitle",
+      "title": "New"
+    },
+    "expected": "---\nchecklist: true\n---\n# New\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "rename-title-missing-inserts",
+    "input": "---\nchecklist: true\n---\n## a\n- [ ] x\n",
+    "op": {
+      "op": "renameTitle",
+      "title": "T"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n"
+  },
+  {
+    "name": "move-up",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "a",
+        "item": "two",
+        "occurrence": 0
+      },
+      "direction": "up"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] two\n- [x] one\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "move-up-at-top-noop",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "a",
+        "item": "one",
+        "occurrence": 0
+      },
+      "direction": "up"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "move-down",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "a",
+        "item": "one",
+        "occurrence": 0
+      },
+      "direction": "down"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] two\n- [x] one\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "move-down-at-bottom-noop",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "a",
+        "item": "two",
+        "occurrence": 0
+      },
+      "direction": "down"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "move-with-continuation",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] x\n  note\n- [ ] y\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "a",
+        "item": "x",
+        "occurrence": 0
+      },
+      "direction": "down"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] y\n- [ ] x\n  note\n"
+  },
+  {
+    "name": "move-into-above",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "b",
+        "item": "three",
+        "occurrence": 0
+      },
+      "direction": "intoAbove"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n- [ ] three\n\n## b\n"
+  },
+  {
+    "name": "move-into-above-first-noop",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "a",
+        "item": "one",
+        "occurrence": 0
+      },
+      "direction": "intoAbove"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "move-out-to-next",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "a",
+        "item": "two",
+        "occurrence": 0
+      },
+      "direction": "outToNext"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n\n## b\n- [ ] two\n- [ ] three\n"
+  },
+  {
+    "name": "move-out-last-noop",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveItem",
+      "ref": {
+        "section": "b",
+        "item": "three",
+        "occurrence": 0
+      },
+      "direction": "outToNext"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "move-section-down",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveSection",
+      "section": "a",
+      "direction": "down"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## b\n- [ ] three\n\n## a\n- [x] one\n- [ ] two\n"
+  },
+  {
+    "name": "move-section-up",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveSection",
+      "section": "b",
+      "direction": "up"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## b\n- [ ] three\n\n## a\n- [x] one\n- [ ] two\n"
+  },
+  {
+    "name": "move-section-up-at-top-noop",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "moveSection",
+      "section": "a",
+      "direction": "up"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n"
+  },
+  {
+    "name": "delete-item-with-continuation",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] one\n  more\n  still\n- [ ] two\n",
+    "op": {
+      "op": "deleteItem",
+      "ref": {
+        "section": "a",
+        "item": "one",
+        "occurrence": 0
+      }
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\n## a\n- [ ] two\n"
+  },
+  {
+    "name": "delete-section-keeps-free-text",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\nsome note\n- [ ] x\n  cont\n- [ ] y\n\n## b\n- [ ] z\n",
+    "op": {
+      "op": "deleteSection",
+      "section": "a"
+    },
+    "expected": "---\nchecklist: true\n---\n# T\n\nsome note\n\n## b\n- [ ] z\n"
+  }
+]

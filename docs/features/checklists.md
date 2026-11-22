@@ -4,3 +4,32 @@
 - `Checklist.parse(text, fileStem:)` returns `Checklist` (title, sections, `done`/`total`/`isDone`). Title is the first `# ` heading, else the file stem. `## ` lines open a `ChecklistSection`; items above the first `##` form an implicit section (`title == nil`), kept only when it has items.
 - Item lines match `^(\s*)([-*]) \[( |x|X)\] (.*)$`, indented ones included, and belong to the nearest section. `ChecklistItem.line` and `ChecklistSection.line` are 0-based line indexes (lines split on `\n`, trailing `\r` dropped). Lines inside front matter or ``` fences are never items or sections. Other lines are ignored by the parser.
 - Fixtures: `Tests/Fixtures/checklists/*.md` with a sibling `*.json` holding the expected parse (`{"title", "sections": [{"title": null|"..", "items": [{"text", "checked", "line"}]}]}`). `ChecklistTests.parsesEveryFixture` checks every pair; the MCP TypeScript port reads the same files.
+
+## Edit operations
+
+`Checklist.apply(op, to: text) throws -> String` (`ChecklistEdit.swift`) returns the new file text; it reuses the parser's line splitting, front-matter skip and fence rule (`Checklist.classify`). Untouched lines are kept as they were; the file's line ending (`\n` or `\r\n`, from whether it contains `\r\n`) and a missing final newline are preserved. `Checklist.create(title:sections:)` builds a new file: `---\nchecklist: true\n---\n# <title>\n\n` plus `## <s>\n\n` per section.
+
+Op JSON (shared with the TypeScript port): an object with an `"op"` tag plus named fields. `ref` is `{"section": string|null, "item": string, "occurrence": int}` (`section` null = the implicit group above the first `##`; `occurrence` 0 = first item with that trimmed text in the section). `direction` is `up|down|intoAbove|outToNext`.
+
+| op | fields |
+| --- | --- |
+| `setChecked` | `ref`, `checked` |
+| `addItem` | `section` (string\|null), `text`, `after` (ref\|null) |
+| `addSection` | `title`, `after` (section title\|null; null = end of file) |
+| `renameItem` | `ref`, `to` |
+| `renameSection` | `section`, `to` |
+| `renameTitle` | `title` |
+| `moveItem` | `ref`, `direction` |
+| `moveSection` | `section`, `direction` |
+| `deleteItem` | `ref` |
+| `deleteSection` | `section` |
+
+- Item and section text is flattened: split on newlines, parts trimmed, empties dropped, joined with a space. Section titles are compared trimmed.
+- `addItem`: after an item goes right after that item and its continuation, copying its indent and bullet; otherwise at the end of the section's last item (right after the heading when it has none; for the implicit group, after the `# ` title line or the front matter). New line is `- [ ] text`.
+- `addSection`: inserted after the last non-blank line of `after` (or of the file), preceded by a blank line; a blank line follows when the next line is not blank.
+- `renameTitle` replaces the first `# ` line, or inserts `# title` after the front matter. `renameSection` to an existing title is `sectionExists`.
+- `moveItem`: `up`/`down` swap with the neighbouring item in the same section; `intoAbove` goes to the end of the previous group (the implicit group only when it has items), `outToNext` to the start of the next group. Continuation lines travel with the item. Moves at an edge, and `moveSection` with `intoAbove`/`outToNext`, return the text unchanged. `moveSection` swaps whole groups, heading through last non-blank line.
+- `deleteItem` removes the item and its continuation. `deleteSection` removes the heading and its items with their continuations; other lines (free text, blanks) stay.
+- Continuation = following non-blank, non-item lines indented deeper than the item.
+- Errors (`ChecklistError.message`, the exact text): `Section "x" not found`, `Item "x" not found in section "y"` (`Item "x" not found` for the implicit group), `Section "x" already exists`.
+- Fixtures: `Tests/Fixtures/checklists/edits.json`, an array of `{"name", "input", "op", "expected"}` or `{"name", "input", "op", "error": "<message>"}`. `ChecklistEditTests.appliesEveryCase` runs them all.
