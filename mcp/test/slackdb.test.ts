@@ -5,7 +5,7 @@ import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { SLACK_NUMBER_INDEX, SLACK_TAGS_DDL, SLACK_TASKS_DDL, STANDARD_COLUMNS, dbPath, openDb } from "../src/slackdb.ts";
+import { CHECKLIST_EDITS_DDL, SLACK_NUMBER_INDEX, SLACK_TAGS_DDL, SLACK_TASKS_DDL, STANDARD_COLUMNS, dbPath, openDb } from "../src/slackdb.ts";
 
 async function tmpFile(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), "slackdb-")), "nested", "deeper", "slack-tasks.db");
@@ -275,4 +275,24 @@ test("openDb upgrades a v5 database by adding the reactions column and keeps its
   assert.deepEqual(db.prepare("SELECT thread_ts, reactions FROM tasks").all().map((r) => ({ ...r })), [{ thread_ts: "1.1", reactions: null }]);
   db.close();
   openDb(file).close();
+});
+
+test("the checklist_edits DDL matches the Swift text", async () => {
+  const swift = await readFile(join(import.meta.dirname, "..", "..", "Sources", "StudioCore", "SlackTaskStore.swift"), "utf8");
+  const match = /static let checklistEditsDDL = """\n([\s\S]*?)"""/.exec(swift);
+  assert.ok(match, "SlackTaskStore.swift must define static let checklistEditsDDL");
+  assert.equal(match[1].replace(/\s+/g, " ").trim(), CHECKLIST_EDITS_DDL.replace(/\s+/g, " ").trim());
+});
+
+test("openDb creates checklist_edits on a v6 database", async () => {
+  const file = await tmpFile();
+  openDb(file).close();
+  const raw = new DatabaseSync(file);
+  raw.exec("DROP TABLE checklist_edits");
+  raw.close();
+  const db = openDb(file);
+  const names = (db.prepare("PRAGMA table_info(checklist_edits)").all() as { name: string }[]).map((c) => c.name);
+  assert.deepEqual(names, ["id", "vault", "path", "section", "item", "old_text", "action", "author", "time"]);
+  assert.equal(version(db), 6);
+  db.close();
 });

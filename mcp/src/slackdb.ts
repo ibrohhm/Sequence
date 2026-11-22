@@ -39,6 +39,18 @@ export const SLACK_TASKS_DDL = `CREATE TABLE IF NOT EXISTS tasks (
 
 export const SLACK_NUMBER_INDEX = `CREATE UNIQUE INDEX IF NOT EXISTS tasks_number ON tasks(number)`;
 
+export const CHECKLIST_EDITS_DDL = `CREATE TABLE IF NOT EXISTS checklist_edits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vault TEXT NOT NULL,
+  path TEXT NOT NULL,
+  section TEXT,
+  item TEXT,
+  old_text TEXT,
+  action TEXT NOT NULL,
+  author TEXT NOT NULL,
+  time TEXT NOT NULL
+)`;
+
 /** The columns every board tag shares; the last one counts as done. */
 export const STANDARD_COLUMNS = ["Todo", "In progress", "Blocked", "Done"];
 
@@ -128,5 +140,6 @@ export function openDb(file: string = dbPath()): DatabaseSync {
   db.exec(FLOW_FLOWS_DDL);
   upgrade(db);
   ensureNumbers(db);
+  db.exec(CHECKLIST_EDITS_DDL);
   return db;
 }
