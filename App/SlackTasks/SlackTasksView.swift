@@ -43,6 +43,7 @@ struct SlackTasksView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottom) { if let card = board.lastArchived { undoToast(card) } }
         .onAppear { board.start() }
+        .task(id: model.rootFolder) { await board.refreshNotes(root: model.rootFolder) }
         .onDisappear { board.stop() }
     }
 
@@ -342,6 +343,7 @@ struct SlackTasksView: View {
                     if let number = task.number {
                         Text("#\(number)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(model.theme.subtitleText)
                     }
+                    if board.hasNote(task, root: model.rootFolder) { NoteIcon() }
                     Chip(text: SlackColumns.canonical(task.status) ?? SlackColumns.all[0], colors: model.theme.statusColors(task.status))
                     Chip(text: board.tagName(task.tag) ?? task.tag)
                     Text(TaskCard.channelLabel(task)).font(.system(size: 11)).foregroundStyle(model.theme.subtitleText)
@@ -354,6 +356,8 @@ struct SlackTasksView: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 9).fill(model.theme.cardBackground))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(model.theme.cardBorder))
+                .contentShape(Rectangle())
+                .onTapGesture { model.openSlackNote(for: task, board: board) }
             }
         }
     }
@@ -361,7 +365,8 @@ struct SlackTasksView: View {
     private func card(_ task: SlackTask, list: Bool) -> some View {
         TaskCard(task: task, list: list, doneColumn: list ? nil : SlackColumns.done, tagName: list ? nil : board.tagName(task.tag),
                  syncing: board.syncing.contains(SlackTasksModel.syncKey(task: task.id)), online: board.online,
-                 highlighted: highlighted == task.id,
+                 highlighted: highlighted == task.id, hasNote: board.hasNote(task, root: model.rootFolder),
+                 onOpen: { model.openSlackNote(for: task, board: board) },
                  onSync: { board.sync(task: task) }, onCancelSync: { board.cancelSync(key: SlackTasksModel.syncKey(task: task.id)) },
                  onArchive: { board.archive(task.id) })
             .id(task.id)
@@ -575,6 +580,13 @@ private struct ChipFlow: Layout {
     }
 }
 
+/// Marks a task that has a note in the open vault.
+private struct NoteIcon: View {
+    var body: some View {
+        Image(systemName: "note.text").font(.system(size: 11)).help("Has a note")
+    }
+}
+
 private struct TaskCard: View {
     @EnvironmentObject var model: AppModel
     let task: SlackTask
@@ -584,6 +596,8 @@ private struct TaskCard: View {
     let syncing: Bool
     let online: Bool
     var highlighted = false
+    var hasNote = false
+    var onOpen: () -> Void = {}
     let onSync: () -> Void
     let onCancelSync: () -> Void
     let onArchive: () -> Void
@@ -623,6 +637,7 @@ private struct TaskCard: View {
                 if let number = task.number {
                     Text("#\(number)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                 }
+                if hasNote { NoteIcon() }
                 Text(footerText).lineLimit(1)
                 Spacer(minLength: 0)
                 if syncing {
@@ -657,6 +672,7 @@ private struct TaskCard: View {
             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }
         .onDisappear { if hovering { hovering = false; NSCursor.pop() } }
+        .onTapGesture(perform: onOpen)
         .draggable(task.id)
     }
 

@@ -9,6 +9,9 @@ final class SlackTasksModel: ObservableObject {
 
     @Published private(set) var tags: [SlackTag] = []
     @Published private(set) var tasks: [SlackTask] = []
+    /// Thread key → note file in the vault the notes were last looked up in.
+    @Published private(set) var noteIndex: [String: URL] = [:]
+    private var noteRoot: URL?
     @Published private(set) var selectedPage: String = UserDefaults.standard.string(forKey: "slackTagSelected") ?? SlackTasksModel.tasksPage
     @Published private(set) var collapsed: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "slackTagsCollapsed") ?? [])
     @Published private(set) var addTagID: String = UserDefaults.standard.string(forKey: "slackAddTag") ?? "todo"
@@ -243,5 +246,22 @@ final class SlackTasksModel: ObservableObject {
             try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
             if !Task.isCancelled { self?.notice = nil }
         }
+    }
+
+    /// Whether the task has a note in the vault `root`.
+    func hasNote(_ task: SlackTask, root: URL?) -> Bool {
+        root != nil && root == noteRoot && noteIndex[SlackNote.key(for: task)] != nil
+    }
+
+    func setNoteIndex(_ index: [String: URL], root: URL) {
+        noteRoot = root
+        noteIndex = index
+    }
+
+    /// Looks up which tasks have notes in `root`, off the main thread.
+    func refreshNotes(root: URL?) async {
+        guard let root else { noteIndex = [:]; noteRoot = nil; return }
+        let index = await Task.detached { SlackNote.index(root: root) }.value
+        setNoteIndex(index, root: root)
     }
 }
