@@ -54,6 +54,35 @@ struct ChecklistMarksTests {
     @Test func summaryText() {
         let rows = [row("checked", item: "Hat", ago: 900), row("checked", item: "Socks", ago: 800), row("added", item: "Shoes", ago: 720)]
         let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Hat", true), ("Socks", true), ("Shoes", false)])]), now: now)
-        #expect(marks.summary == "Claude ticked 2 and added 1, 12 min ago")
+        #expect(marks.summary == "Claude ticked 2 and added 1, 12m ago")
+    }
+
+    @Test func tickedThenUserUntickedNotCounted() {
+        let marks = ChecklistMarks.compute([row("checked", item: "Hat")], checklist: list([("Pack", [("Hat", false)])]), now: now)
+        #expect(marks.claudeChecks.isEmpty)
+    }
+
+    @Test func sectionRenameCarriesCount() {
+        let rows = [row("checked", section: "Bag", item: "Hat"), row("renamed", section: "Pack", item: nil, old: "Bag")]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Hat", true)])]), now: now)
+        #expect(marks.claudeChecks == ["Pack": 1])
+    }
+
+    @Test func tickedThenDeletedNotCounted() {
+        let marks = ChecklistMarks.compute([row("checked", item: "Hat"), row("deleted", item: "Hat")], checklist: list([("Pack", [])]), now: now)
+        #expect(marks.claudeChecks.isEmpty)
+    }
+
+    @Test func uncheckedThenCheckedAgainCountsWithoutMark() {
+        let rows = [row("unchecked", item: "Hat"), row("checked", item: "Hat")]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Hat", true)])]), now: now)
+        #expect(marks.newItems.isEmpty && marks.claudeChecks == ["Pack": 1])
+    }
+
+    @Test func addedRenamedThenSectionRenamedKeepsMark() {
+        let rows = [row("added", section: "Bag", item: "Sock"), row("renamed", section: "Bag", item: "Socks", old: "Sock"),
+                    row("renamed", section: "Pack", item: nil, old: "Bag")]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Socks", false)])]), now: now)
+        #expect(marks.newItems.keys.map(\.text) == ["Socks"] && marks.newItems.keys.first?.section == "Pack")
     }
 }

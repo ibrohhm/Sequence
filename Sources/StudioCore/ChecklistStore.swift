@@ -1,5 +1,11 @@
 import Foundation
 
+/// Store failures other than edit errors.
+public enum ChecklistStoreError: Error, Equatable {
+    /// The file is not valid UTF-8, so it is left untouched.
+    case notUTF8
+}
+
 /// A checklist file found in a vault.
 public struct ChecklistEntry: Equatable, Sendable {
     public var url: URL
@@ -16,19 +22,19 @@ public enum ChecklistStore {
         let prefix = root.resolvingSymlinksInPath().path + "/"
         var entries: [ChecklistEntry] = []
         for url in files(nodes) where url.pathExtension.lowercased() == "md" {
-            guard Checklist.isChecklist(head(url)), let data = try? Data(contentsOf: url) else { continue }
+            guard Checklist.isChecklist(head(url)), let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else { continue }
             let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let resolved = url.resolvingSymlinksInPath().path
             let relPath = resolved.hasPrefix(prefix) ? String(resolved.dropFirst(prefix.count)) : url.lastPathComponent
-            let checklist = Checklist.parse(String(decoding: data, as: UTF8.self), fileStem: url.deletingPathExtension().lastPathComponent)
+            let checklist = Checklist.parse(text, fileStem: url.deletingPathExtension().lastPathComponent)
             entries.append(ChecklistEntry(url: url, relPath: relPath, checklist: checklist, modified: modified))
         }
         return entries.sorted { $0.modified > $1.modified }
     }
 
-    /// Re-reads the file, applies the edit and writes it atomically when the text changed; throws with the file untouched.
+    /// Re-reads the file, applies the edit and writes it atomically when the text changed; throws with the file untouched, including `ChecklistStoreError.notUTF8` for a non-UTF-8 file.
     public static func apply(_ op: ChecklistOp, at url: URL) throws -> Checklist {
-        let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        guard let text = String(data: try Data(contentsOf: url), encoding: .utf8) else { throw ChecklistStoreError.notUTF8 }
         let updated = try Checklist.apply(op, to: text)
         if updated != text { try updated.write(to: url, atomically: true, encoding: .utf8) }
         return Checklist.parse(updated, fileStem: url.deletingPathExtension().lastPathComponent)

@@ -18,31 +18,51 @@ public struct ChecklistMarks: Equatable {
     public static func compute(_ rows: [ChecklistEditRow], checklist: Checklist, now: Date) -> ChecklistMarks {
         let claude = rows.filter { $0.author == "claude" }
         var new: [ItemKey: Date] = [:]
-        var checks: [String: Int] = [:]
-        var counts: [String: Int] = [:]
+        var ticked: Set<ItemKey> = []
         for row in claude {
             guard let item = row.item else {
                 if row.action == "renamed", let old = row.oldText {
                     for key in new.keys where key.section == old {
                         new[ItemKey(section: row.section, text: key.text)] = new.removeValue(forKey: key)
                     }
+                    for key in ticked where key.section == old {
+                        ticked.remove(key)
+                        ticked.insert(ItemKey(section: row.section, text: key.text))
+                    }
                 }
                 continue
             }
             let key = ItemKey(section: row.section, text: item)
             switch row.action {
-            case "added", "unchecked": new[key] = row.time
+            case "added": new[key] = row.time
+            case "unchecked":
+                new[key] = row.time
+                ticked.remove(key)
             case "checked":
                 new[key] = nil
-                checks[row.section ?? "", default: 0] += 1
+                ticked.insert(key)
             case "renamed":
-                if let old = row.oldText, let time = new.removeValue(forKey: ItemKey(section: row.section, text: old)) { new[key] = time }
+                guard let old = row.oldText else { break }
+                let oldKey = ItemKey(section: row.section, text: old)
+                if let time = new.removeValue(forKey: oldKey) { new[key] = time }
+                if ticked.remove(oldKey) != nil { ticked.insert(key) }
             default: break
             }
         }
-        let present = Set(checklist.sections.flatMap { s in s.items.map { ItemKey(section: s.title, text: $0.text) } })
+        var checked: Set<ItemKey> = []
+        var present: Set<ItemKey> = []
+        for section in checklist.sections {
+            for item in section.items {
+                let key = ItemKey(section: section.title, text: item.text)
+                present.insert(key)
+                if item.checked { checked.insert(key) }
+            }
+        }
         new = new.filter { present.contains($0.key) }
+        var counts: [String: Int] = [:]
+        var checks: [String: Int] = [:]
         for key in new.keys { counts[key.section ?? "", default: 0] += 1 }
+        for key in ticked where checked.contains(key) { checks[key.section ?? "", default: 0] += 1 }
         return ChecklistMarks(newItems: new, claudeChecks: checks, newPerSection: counts, summary: summary(claude, now: now))
     }
 
@@ -55,6 +75,7 @@ public struct ChecklistMarks: Equatable {
             }
         guard !parts.isEmpty else { return nil }
         let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "en_US")
         formatter.unitsStyle = .abbreviated
         let list = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts[0]
         return "Claude \(list), \(formatter.localizedString(for: latest, relativeTo: now))"

@@ -82,4 +82,17 @@ struct ChecklistStoreTests {
         let text = try String(contentsOf: first, encoding: .utf8)
         #expect(Checklist.isChecklist(text) && Checklist.parse(text, fileStem: "x").title == "Weekly Plan")
     }
+
+    @Test func nonUTF8FileIsSkippedAndNeverRewritten() throws {
+        let root = try makeRoot()
+        var data = Data(doc.utf8)
+        data.append(contentsOf: [0xFF, 0xFE, 0x0A])
+        let url = root.appendingPathComponent("bad.md")
+        try data.write(to: url)
+        #expect(ChecklistStore.index(root: root).isEmpty)
+        #expect(throws: ChecklistStoreError.notUTF8) {
+            try ChecklistStore.apply(.setChecked(ItemRef(section: "Pack", item: "Socks"), true), at: url)
+        }
+        #expect(try Data(contentsOf: url) == data)
+    }
 }
