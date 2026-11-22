@@ -26,11 +26,18 @@ final class ChecklistsModel: ObservableObject {
     private var generation = 0
     private var marksGeneration = 0
     private let edits = ChecklistEditReader()
+    /// Per checklist, when the edit-log read now on screen started; leaving marks the checklist seen up to that time.
+    private var lastRead: [String: Date] = [:]
+    nonisolated(unsafe) private var terminateObserver: NSObjectProtocol?
 
     init() {
-        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+        terminateObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.leave() }
         }
+    }
+
+    deinit {
+        if let terminateObserver { NotificationCenter.default.removeObserver(terminateObserver) }
     }
 
     var active: [ChecklistEntry] { entries.filter { !$0.checklist.isDone } }
@@ -41,7 +48,7 @@ final class ChecklistsModel: ObservableObject {
     func refresh(root: URL?, vault: UUID?) {
         generation += 1
         let ticket = generation
-        if root != self.root { entries = []; loaded = false; selected = nil; self.root = root }
+        if root != self.root { entries = []; loaded = false; selected = nil; lastRead = [:]; self.root = root }
         self.vault = vault
         shown = true
         guard let root else { entries = []; loaded = true; return }
@@ -54,7 +61,7 @@ final class ChecklistsModel: ObservableObject {
         }
     }
 
-    /// The user left the shown checklist (page switch, window close, quit): it counts as seen now.
+    /// The user left the shown checklist (page switch, window close, quit): it counts as seen up to the last read shown.
     func leave() {
         guard shown else { return }
         shown = false
@@ -68,17 +75,20 @@ final class ChecklistsModel: ObservableObject {
         let ticket = marksGeneration
         guard let vault, let path = selected else { marks = nil; return }
         let since = Self.seen(vault: vault, relPath: path)
+        let readAt = Date()
         Task {
             let rows = await edits.rows(vault: vault.uuidString, path: path, since: since)
             guard ticket == marksGeneration, let checklist = current?.checklist else { return }
             marks = ChecklistMarks.compute(rows, checklist: checklist, now: Date())
+            lastRead[path] = readAt
         }
     }
 
+    /// Moves seen to the start of the last read shown, so an edit logged after it still shows next time; unchanged when no read finished.
     private func markSeen(_ relPath: String) {
-        guard let vault else { return }
+        guard let vault, let readAt = lastRead.removeValue(forKey: relPath) else { return }
         var all = UserDefaults.standard.dictionary(forKey: "checklistSeen") as? [String: Double] ?? [:]
-        all["\(vault.uuidString)/\(relPath)"] = Date().timeIntervalSince1970
+        all["\(vault.uuidString)/\(relPath)"] = readAt.timeIntervalSince1970
         UserDefaults.standard.set(all, forKey: "checklistSeen")
     }
 
