@@ -29,6 +29,10 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var mode: ViewMode = .view
     /// The "From Slack" bar for the open note, when its front matter links a thread.
     @Published var slackNoteInfo: SlackNoteInfo?
+    /// Thread keys whose note is being looked up or created, so a double-click makes one note.
+    var slackNotesOpening: Set<String> = []
+    /// A file to open in Split once it opens (a new Slack note behind the unsaved-changes prompt).
+    var openInSplit: URL?
     @Published var showSidebar = true
     @Published var showTasks = false
     @Published var showHome = false
@@ -181,7 +185,10 @@ enum ViewMode: String { case view, edit, editPreview }
         open(target)
     }
 
-    func cancelPendingSelection() { pendingSelection = nil }
+    func cancelPendingSelection() {
+        pendingSelection = nil
+        openInSplit = nil
+    }
 
     private func open(_ url: URL) {
         do {
@@ -203,6 +210,7 @@ enum ViewMode: String { case view, edit, editPreview }
             } else {
                 if let saved = modeBeforePlayground { mode = saved; modeBeforePlayground = nil }
                 if DocumentKind(url: url) == .markdown { mode = .view }
+                if openInSplit == url { mode = .editPreview; openInSplit = nil }
                 recordRecent(url)
                 slackNoteInfo = DocumentKind(url: url) == .markdown ? loadSlackNoteInfo(url: url, text: session?.text ?? "") : nil
             }

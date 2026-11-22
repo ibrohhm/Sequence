@@ -5,11 +5,20 @@ extension AppModel {
     /// Opens the task's note in this vault, creating it under slack-notes/ when it has none.
     func openSlackNote(for task: SlackTask, board: SlackTasksModel) {
         guard let root = rootFolder else { notice = "Open a vault to keep notes."; return }
+        let key = SlackNote.key(for: task)
+        guard slackNotesOpening.insert(key).inserted else { return }
         Task {
+            defer { slackNotesOpening.remove(key) }
             let index = await Task.detached { SlackNote.index(root: root) }.value
             board.setNoteIndex(index, root: root)
-            if let url = index[SlackNote.key(for: task)] {
-                select(url)
+            if let url = index[key] {
+                if session?.url == url {
+                    showTasks = false
+                    showFlows = false
+                    showHome = false
+                } else {
+                    select(url)
+                }
                 return
             }
             perform {
@@ -19,10 +28,10 @@ extension AppModel {
                 let url = folder.appendingPathComponent(name)
                 try SlackNote.contents(for: task).write(to: url, atomically: true, encoding: .utf8)
                 rescan()
+                openInSplit = url
                 select(url)
-                if session?.url == url { mode = .editPreview }
                 var updated = index
-                updated[SlackNote.key(for: task)] = url
+                updated[key] = url
                 board.setNoteIndex(updated, root: root)
             }
         }
