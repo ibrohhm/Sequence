@@ -582,5 +582,78 @@
       "section": "a"
     },
     "expected": "---\nchecklist: true\n---\n# T\n\nsome note\n\n## b\n- [ ] z\n"
+  },
+  {
+    "name": "mixed-endings-toggle",
+    "input": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [ ] a\n- [ ] b\r\n- [ ] c\n",
+    "op": {
+      "op": "setChecked",
+      "ref": {
+        "section": "a",
+        "item": "a",
+        "occurrence": 0
+      },
+      "checked": true
+    },
+    "expected": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [x] a\n- [ ] b\r\n- [ ] c\n"
+  },
+  {
+    "name": "mixed-endings-add-item",
+    "input": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [ ] x\n- [ ] y\r\n",
+    "op": {
+      "op": "addItem",
+      "section": "a",
+      "text": "z",
+      "after": {
+        "section": "a",
+        "item": "x",
+        "occurrence": 0
+      }
+    },
+    "expected": "---\r\nchecklist: true\r\n---\r\n## a\r\n- [ ] x\n- [ ] z\r\n- [ ] y\r\n"
+  },
+  {
+    "name": "add-item-after-other-section",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addItem",
+      "section": "b",
+      "text": "y",
+      "after": {
+        "section": "a",
+        "item": "one",
+        "occurrence": 0
+      }
+    },
+    "error": "After item is in section \"a\" but section is \"b\""
+  },
+  {
+    "name": "add-section-empty-title",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "addSection",
+      "title": " \n ",
+      "after": null
+    },
+    "error": "Title is empty"
+  },
+  {
+    "name": "rename-section-empty-title",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "renameSection",
+      "section": "a",
+      "to": "  "
+    },
+    "error": "Title is empty"
+  },
+  {
+    "name": "rename-title-empty",
+    "input": "---\nchecklist: true\n---\n# T\n\n## a\n- [x] one\n- [ ] two\n\n## b\n- [ ] three\n",
+    "op": {
+      "op": "renameTitle",
+      "title": ""
+    },
+    "error": "Title is empty"
   }
 ]

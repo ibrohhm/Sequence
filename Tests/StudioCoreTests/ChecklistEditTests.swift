@@ -42,12 +42,12 @@ struct ChecklistEditTests {
     }
 
     @Test func untouchedLinesIdentical() throws {
-        let text = try String(contentsOf: Self.folder.appendingPathComponent("basic.md"), encoding: .utf8)
-        let ref = ItemRef(section: "per vendor, each tick", item: "call top-up (option A or B)", occurrence: 0)
-        let out = try Checklist.apply(.setChecked(ref, true), to: text)
+        let text = "---\nchecklist: true\n---\n## a\n- [ ] x\n- [ ] x\n- [ ] y\n"
+        let out = try Checklist.apply(.setChecked(ItemRef(section: "a", item: "x", occurrence: 1), true), to: text)
         let before = text.components(separatedBy: "\n"), after = out.components(separatedBy: "\n")
         #expect(before.count == after.count)
-        #expect(zip(before, after).filter { $0 != $1 }.count == 1)
+        #expect(before.indices.filter { before[$0] != after[$0] } == [5])
+        #expect(after[5] == "- [x] x")
     }
 
     @Test func opJSONRoundTrips() throws {

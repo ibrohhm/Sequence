@@ -13,13 +13,14 @@ public struct ItemRef: Codable, Equatable, Sendable {
 public enum MoveDirection: String, Codable, Sendable { case up, down, intoAbove, outToNext }
 
 public enum ChecklistError: Error, Equatable {
-    case notFound(String), sectionExists(String)
+    case notFound(String), sectionExists(String), emptyTitle
 
     /// Human-readable description, mirrored by the MCP port.
     public var message: String {
         switch self {
         case .notFound(let text): return text
         case .sectionExists(let title): return "Section \"\(title)\" already exists"
+        case .emptyTitle: return "Title is empty"
         }
     }
 }
@@ -93,35 +94,42 @@ extension Checklist {
             doc.lines[i] = String(chars)
         case .addItem(let title, let itemText, let after):
             if let after {
+                let want = title?.trimmingCharacters(in: .whitespaces), have = after.section?.trimmingCharacters(in: .whitespaces)
+                if want != have {
+                    throw ChecklistError.notFound("After item is in section \(have.map { "\"\($0)\"" } ?? "(none)") but section is \(want.map { "\"\($0)\"" } ?? "(none)")")
+                }
                 let i = try doc.find(after)
                 let rest = doc.lines[i].dropFirst(doc.indent(i))
-                doc.lines.insert(String(doc.lines[i].prefix(doc.indent(i))) + "\(rest.first!) [ ] " + flatten(itemText), at: doc.blockEnd(i))
+                doc.lines.insert(doc.fresh(String(doc.lines[i].prefix(doc.indent(i))) + "\(rest.first!) [ ] " + flatten(itemText)), at: doc.blockEnd(i))
             } else {
                 let sec = try doc.section(title)
-                doc.lines.insert("- [ ] " + flatten(itemText), at: doc.endOfItems(sec))
+                doc.lines.insert(doc.fresh("- [ ] " + flatten(itemText)), at: doc.endOfItems(sec))
             }
         case .addSection(let title, let after):
             let name = flatten(title)
+            if name.isEmpty { throw ChecklistError.emptyTitle }
             if doc.sections.contains(where: { $0.title == name }) { throw ChecklistError.sectionExists(name) }
             let at = after == nil ? doc.tightEnd(0, doc.lines.count) : doc.tightEnd(try doc.section(after).head!, try doc.section(after).end)
             var block = at > 0 ? ["", "## " + name] : ["## " + name]
-            if at < doc.lines.count, !doc.lines[at].trimmingCharacters(in: .whitespaces).isEmpty { block.append("") }
-            doc.lines.insert(contentsOf: block, at: at)
+            if at < doc.lines.count, !doc.isBlank(at) { block.append("") }
+            doc.lines.insert(contentsOf: block.map(doc.fresh), at: at)
         case .renameItem(let ref, let to):
             let i = try doc.find(ref)
-            doc.lines[i] = String(doc.lines[i].prefix(doc.indent(i) + 6)) + flatten(to)
+            doc.set(i, String(doc.lines[i].prefix(doc.indent(i) + 6)) + flatten(to))
         case .renameSection(let title, let to):
-            let sec = try doc.section(title)
             let name = flatten(to)
+            if name.isEmpty { throw ChecklistError.emptyTitle }
+            let sec = try doc.section(title)
             if name != sec.title, doc.sections.contains(where: { $0.title == name }) { throw ChecklistError.sectionExists(name) }
-            doc.lines[sec.head!] = "## " + name
+            doc.set(sec.head!, "## " + name)
         case .renameTitle(let title):
+            if flatten(title).isEmpty { throw ChecklistError.emptyTitle }
             if let i = doc.kinds.firstIndex(where: { if case .title = $0 { return true }; return false }) {
-                doc.lines[i] = "# " + flatten(title)
+                doc.set(i, "# " + flatten(title))
             } else {
                 var block = ["# " + flatten(title)]
-                if doc.bodyStart < doc.lines.count, !doc.lines[doc.bodyStart].trimmingCharacters(in: .whitespaces).isEmpty { block.append("") }
-                doc.lines.insert(contentsOf: block, at: doc.bodyStart)
+                if doc.bodyStart < doc.lines.count, !doc.isBlank(doc.bodyStart) { block.append("") }
+                doc.lines.insert(contentsOf: block.map(doc.fresh), at: doc.bodyStart)
             }
         case .moveItem(let ref, let dir):
             let i = try doc.find(ref)
@@ -157,8 +165,8 @@ extension Checklist {
 
     private struct Doc {
         var lines: [String]
-        var trailing: Bool
-        let crlf: Bool
+        let trailing: Bool
+        let newline: String
         let bodyStart: Int
         let kinds: [LineKind]
 
@@ -166,13 +174,28 @@ extension Checklist {
             var parts = text.components(separatedBy: "\n")
             trailing = parts.last == ""
             if trailing { parts.removeLast() }
-            crlf = text.contains("\r\n")
-            lines = parts.map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
-            (bodyStart, kinds) = Checklist.classify(lines)
+            let crlf = text.components(separatedBy: "\r\n").count - 1
+            newline = crlf * 2 > text.components(separatedBy: "\n").count - 1 ? "\r" : ""
+            lines = parts
+            if !trailing { lines[lines.count - 1] += newline }
+            (bodyStart, kinds) = Checklist.classify(lines.map(Doc.bare))
         }
 
+        static func bare(_ line: String) -> String { line.hasSuffix("\r") ? String(line.dropLast()) : line }
+
+        func fresh(_ line: String) -> String { line + newline }
+
+        func isBlank(_ i: Int) -> Bool { lines[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+        mutating func set(_ i: Int, _ text: String) { lines[i] = text + (lines[i].hasSuffix("\r") ? "\r" : "") }
+
         func render() -> String {
-            lines.joined(separator: crlf ? "\r\n" : "\n") + (trailing ? (crlf ? "\r\n" : "\n") : "")
+            var out = lines.joined(separator: "\n") + "\n"
+            if !trailing {
+                out.removeLast()
+                if out.hasSuffix("\r") { out.removeLast() }
+            }
+            return out
         }
 
         var sections: [Sec] {
@@ -209,13 +232,13 @@ extension Checklist {
 
         func blockEnd(_ i: Int) -> Int {
             var j = i + 1
-            while j < lines.count, kinds[j] == .plain, !lines[j].trimmingCharacters(in: .whitespaces).isEmpty, indent(j) > indent(i) { j += 1 }
+            while j < lines.count, kinds[j] == .plain, !isBlank(j), indent(j) > indent(i) { j += 1 }
             return j
         }
 
         func tightEnd(_ from: Int, _ to: Int) -> Int {
             var end = to
-            while end > from, lines[end - 1].trimmingCharacters(in: .whitespaces).isEmpty { end -= 1 }
+            while end > from, isBlank(end - 1) { end -= 1 }
             return end
         }
 
