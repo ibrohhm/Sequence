@@ -13,7 +13,8 @@ struct HomeView: View {
     private var boardTagIDs: Set<String> { Set(board.boardTags.map(\.id)) }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if let notice = board.notice { boardNotice(notice) }
             if files.isEmpty { emptyVault } else { home }
         }
         .onAppear {
@@ -22,6 +23,18 @@ struct HomeView: View {
         }
         .onDisappear { board.stop() }
         .onChange(of: model.tree) { _, _ in loadEdited() }
+    }
+
+    /// Sync results and paste-field errors from the Tasks panel.
+    private func boardNotice(_ text: String) -> some View {
+        HStack(spacing: 12) {
+            Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(model.theme.attentionText)
+            Text(text).font(.system(size: 12)).foregroundStyle(model.theme.segmentTextSelected).textSelection(.enabled)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(model.theme.attentionFill))
+        .padding(.horizontal, 32).padding(.top, 16)
     }
 
     private var home: some View {

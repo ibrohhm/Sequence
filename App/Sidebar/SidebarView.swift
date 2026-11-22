@@ -276,6 +276,7 @@ private struct DraftRow: View {
             name = model.newItem?.initialName ?? ""
             focused = true
         }
+        .onChange(of: model.newItem) { _, item in name = item?.initialName ?? "" }
         .onChange(of: focused) { _, now in
             if !now && model.newItem != nil { model.commitNewItem(named: name) }
         }
