@@ -406,4 +406,39 @@ import Testing
         #expect(card.threadTS == "1.1" && card.reactions == [])
         _ = try SlackTaskStore(path: path)
     }
+
+    @Test func editsTableCreatedOnOldDatabase() throws {
+        let path = tempPath()
+        try prepareFolder(path)
+        raw(path, SlackTaskStore.tagsDDL + ";\n" + SlackTaskStore.tasksDDL + ";\n" + SlackTaskStore.numberIndexDDL + ";\nPRAGMA user_version = 6;")
+        let store = try SlackTaskStore(path: path)
+        #expect(rawText(path, "PRAGMA user_version") == "6")
+        #expect(try store.checklistEdits(vault: "v", path: "a.md", since: .distantPast).isEmpty)
+        _ = try SlackTaskStore(path: path)
+    }
+
+    @Test func editsFilteredBySinceAndPath() throws {
+        let store = try SlackTaskStore(path: tempPath())
+        func row(_ item: String, _ at: Date) -> ChecklistEditRow {
+            ChecklistEditRow(section: "Pack", item: item, oldText: nil, action: "added", author: "claude", time: at)
+        }
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000.25)
+        try store.appendChecklistEdit(vault: "v", path: "a.md", row: row("old", t0))
+        try store.appendChecklistEdit(vault: "v", path: "a.md", row: row("new", t0.addingTimeInterval(60)))
+        try store.appendChecklistEdit(vault: "v", path: "b.md", row: row("other", t0.addingTimeInterval(60)))
+        try store.appendChecklistEdit(vault: "w", path: "a.md", row: row("elsewhere", t0.addingTimeInterval(60)))
+        let rows = try store.checklistEdits(vault: "v", path: "a.md", since: t0.addingTimeInterval(1))
+        #expect(rows.map(\.item) == ["new"])
+        #expect(try store.checklistEdits(vault: "v", path: "a.md", since: .distantPast).map(\.item) == ["old", "new"])
+        #expect(try store.checklistEdits(vault: "v", path: "a.md", since: .distantPast)[0].time == t0)
+    }
+
+    @Test func editsParseTimesWithoutFractionalSeconds() throws {
+        let path = tempPath()
+        let store = try SlackTaskStore(path: path)
+        raw(path, "INSERT INTO checklist_edits (vault, path, section, item, old_text, action, author, time) VALUES ('v','a.md',NULL,'x',NULL,'added','claude','2026-11-22T10:00:00Z'), ('v','a.md',NULL,'y',NULL,'added','claude','2026-11-22T10:00:01.500Z');")
+        let rows = try store.checklistEdits(vault: "v", path: "a.md", since: .distantPast)
+        #expect(rows.map(\.item) == ["x", "y"])
+        #expect(rows[1].time.timeIntervalSince(rows[0].time) == 1.5)
+    }
 }

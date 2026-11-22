@@ -35,3 +35,24 @@ Op JSON (shared with the TypeScript port): an object with an `"op"` tag plus nam
 - Empty or whitespace-only titles (after flattening) in `addSection`, `renameSection` and `renameTitle` throw `emptyTitle`.
 - Errors (`ChecklistError.message`, the exact text): `Section "x" not found`, `Item "x" not found in section "y"` (`Item "x" not found` for the implicit group), `Section "x" already exists`, `Title is empty`, `After item is in section "a" but section is "b"` (`(none)` stands for a null section).
 - Fixtures: `Tests/Fixtures/checklists/edits.json`, an array of `{"name", "input", "op", "expected"}` or `{"name", "input", "op", "error": "<message>"}`. `ChecklistEditTests.appliesEveryCase` runs them all.
+
+## Store, discovery and edit log
+
+- `ChecklistStore` (`ChecklistStore.swift`): `index(root:)` scans the vault with `LibraryScanner.scan(showClaudeFiles: true)` and reads only the first 4096 bytes of each `.md` to test `Checklist.isChecklist`; checklists are then read in full and parsed (`ChecklistEntry`: url, vault-relative `relPath`, checklist, mtime), newest first. `apply(op, at:)` re-reads the file, applies the op and writes atomically only when the text changed; a throw (`notFound`) leaves bytes and mtime untouched. `create(title:root:)` writes `checklists/<slug>.md`, adding `-2`, `-3` on a clash.
+- Edit log: table `checklist_edits` in the Slack tasks SQLite database (`SlackTaskStore.checklistEditsDDL`, `CREATE TABLE IF NOT EXISTS` on every open after `upgrade()`, no `user_version` change). The MCP server writes it; the app only reads (`checklistEdits(vault:path:since:)`, oldest first, rows strictly after `since`).
+
+| column | meaning |
+| --- | --- |
+| `id` | autoincrement |
+| `vault` | vault UUID string |
+| `path` | vault-relative file path |
+| `section` | section title, NULL for the implicit group |
+| `item` | item text, NULL for section ops |
+| `old_text` | previous text on renames (section title when `item` is NULL) |
+| `action` | `added`, `checked`, `unchecked`, `renamed`, `moved`, `deleted` |
+| `author` | `claude` for MCP writes; other authors are ignored by marks |
+| `time` | ISO 8601 UTC, fractional seconds (JS `toISOString()`); rows without fractions also parse |
+
+## Marks
+
+`ChecklistMarks.compute(rows, checklist:, now:)` reads only `author == "claude"` rows. `added`/`unchecked` set a "new" mark on the item; `checked` clears it and counts in `claudeChecks[section or ""]`; an item `renamed` carries its mark to the new text; a section `renamed` (item NULL) carries all marks of that section; marks for items no longer in the checklist are dropped. `newPerSection` counts marks per section. `summary` reads like "Claude ticked 2 and added 1, 12 min ago" (parts in order ticked, added, unticked, renamed, moved, deleted; time of the latest row). The `since` cut-off is applied by the caller through `checklistEdits`, not by `compute`.

@@ -1,0 +1,59 @@
+import Testing
+import Foundation
+@testable import StudioCore
+
+struct ChecklistMarksTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func row(_ action: String, section: String? = "Pack", item: String? = nil, old: String? = nil, author: String = "claude", ago: TimeInterval = 720) -> ChecklistEditRow {
+        ChecklistEditRow(section: section, item: item, oldText: old, action: action, author: author, time: now.addingTimeInterval(-ago))
+    }
+
+    func list(_ sections: [(String?, [(String, Bool)])]) -> Checklist {
+        Checklist(title: "T", sections: sections.map { title, items in
+            ChecklistSection(title: title, line: nil, items: items.enumerated().map { ChecklistItem(text: $1.0, checked: $1.1, line: $0) })
+        })
+    }
+
+    @Test func addedIsNew() {
+        let marks = ChecklistMarks.compute([row("added", item: "Socks")], checklist: list([("Pack", [("Socks", false)])]), now: now)
+        #expect(marks.newItems[ItemKey(section: "Pack", text: "Socks")] != nil)
+        #expect(marks.newPerSection["Pack"] == 1)
+    }
+
+    @Test func checkedCountsNotNew() {
+        let rows = [row("added", item: "Socks"), row("checked", item: "Socks"), row("checked", item: "Hat")]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Socks", true), ("Hat", true)])]), now: now)
+        #expect(marks.newItems.isEmpty)
+        #expect(marks.claudeChecks["Pack"] == 2)
+    }
+
+    @Test func renameCarriesMark() {
+        let rows = [row("added", item: "Sock"), row("renamed", item: "Socks", old: "Sock")]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Socks", false)])]), now: now)
+        #expect(marks.newItems.keys.map(\.text) == ["Socks"])
+    }
+
+    @Test func sectionRenameCarriesMarks() {
+        let rows = [row("added", section: "Bag", item: "Socks"), row("renamed", section: "Pack", item: nil, old: "Bag")]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Socks", false)])]), now: now)
+        #expect(marks.newItems.keys.map(\.section) == ["Pack"])
+        #expect(marks.newPerSection == ["Pack": 1])
+    }
+
+    @Test func removedItemsAreDropped() {
+        let marks = ChecklistMarks.compute([row("added", item: "Socks")], checklist: list([("Pack", [])]), now: now)
+        #expect(marks.newItems.isEmpty)
+    }
+
+    @Test func userEditsIgnored() {
+        let marks = ChecklistMarks.compute([row("added", item: "Socks", author: "user")], checklist: list([("Pack", [("Socks", false)])]), now: now)
+        #expect(marks == ChecklistMarks(newItems: [:], claudeChecks: [:], newPerSection: [:], summary: nil))
+    }
+
+    @Test func summaryText() {
+        let rows = [row("checked", item: "Hat", ago: 900), row("checked", item: "Socks", ago: 800), row("added", item: "Shoes", ago: 720)]
+        let marks = ChecklistMarks.compute(rows, checklist: list([("Pack", [("Hat", true), ("Socks", true), ("Shoes", false)])]), now: now)
+        #expect(marks.summary == "Claude ticked 2 and added 1, 12 min ago")
+    }
+}

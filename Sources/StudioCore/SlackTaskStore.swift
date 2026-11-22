@@ -49,9 +49,23 @@ public final class SlackTaskStore {
     CREATE UNIQUE INDEX IF NOT EXISTS tasks_number ON tasks(number)
     """
 
+    public static let checklistEditsDDL = """
+    CREATE TABLE IF NOT EXISTS checklist_edits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        vault TEXT NOT NULL,
+        path TEXT NOT NULL,
+        section TEXT,
+        item TEXT,
+        old_text TEXT,
+        action TEXT NOT NULL,
+        author TEXT NOT NULL,
+        time TEXT NOT NULL
+    )
+    """
+
     public enum AddResult { case added, restored, exists }
 
-    private enum Bind { case text(String), int(Int) }
+    private enum Bind { case text(String), int(Int), null }
     private var db: OpaquePointer?
 
     public static func defaultPath() -> String {
@@ -68,6 +82,7 @@ public final class SlackTaskStore {
         try exec(Self.tagsDDL)
         try exec(Self.tasksDDL)
         try upgrade()
+        try exec(Self.checklistEditsDDL)
         try ensureNumbers()
     }
 
@@ -150,6 +165,35 @@ public final class SlackTaskStore {
             try? exec("ROLLBACK")
             throw error
         }
+    }
+
+    // MARK: Checklist edits
+
+    /// Edits to one checklist file after `since`, oldest first.
+    public func checklistEdits(vault: String, path: String, since: Date) throws -> [ChecklistEditRow] {
+        let all = try rows("SELECT section, item, old_text, action, author, time FROM checklist_edits WHERE vault = ? AND path = ? ORDER BY id", [.text(vault), .text(path)]) { statement -> ChecklistEditRow? in
+            func text(_ column: Int32) -> String? { sqlite3_column_text(statement, column).map { String(cString: $0) } }
+            guard let time = text(5).flatMap(Self.parseTime) else { return nil }
+            return ChecklistEditRow(section: text(0), item: text(1), oldText: text(2), action: text(3) ?? "", author: text(4) ?? "", time: time)
+        }
+        return all.compactMap { $0 }.filter { $0.time > since }
+    }
+
+    /// Records one checklist edit; the MCP server is the real writer.
+    public func appendChecklistEdit(vault: String, path: String, row: ChecklistEditRow) throws {
+        try run("INSERT INTO checklist_edits (vault, path, section, item, old_text, action, author, time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [.text(vault), .text(path), row.section.map(Bind.text) ?? .null, row.item.map(Bind.text) ?? .null, row.oldText.map(Bind.text) ?? .null,
+                 .text(row.action), .text(row.author), .text(Self.timeFormatter.string(from: row.time))])
+    }
+
+    private static let timeFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static func parseTime(_ text: String) -> Date? {
+        timeFormatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 
     // MARK: Tags
@@ -320,6 +364,7 @@ public final class SlackTaskStore {
             switch bind {
             case .text(let value): sqlite3_bind_text(statement, Int32(index + 1), value, -1, transient)
             case .int(let value): sqlite3_bind_int64(statement, Int32(index + 1), Int64(value))
+            case .null: sqlite3_bind_null(statement, Int32(index + 1))
             }
         }
         var result: [T] = []
@@ -330,5 +375,18 @@ public final class SlackTaskStore {
             default: throw failure("Database error")
             }
         }
+    }
+}
+
+/// One row of the checklist edit log; `item` is nil for section edits.
+public struct ChecklistEditRow: Equatable, Sendable {
+    public var section: String?
+    public var item: String?
+    public var oldText: String?
+    public var action: String
+    public var author: String
+    public var time: Date
+    public init(section: String?, item: String?, oldText: String?, action: String, author: String, time: Date) {
+        self.section = section; self.item = item; self.oldText = oldText; self.action = action; self.author = author; self.time = time
     }
 }
