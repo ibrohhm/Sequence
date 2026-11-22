@@ -28,3 +28,34 @@ extension AppModel {
         }
     }
 }
+
+/// What the "From Slack" bar shows for one open note.
+struct SlackNoteInfo: Equatable {
+    let url: URL
+    let permalink: String
+    let channel: String?
+    let number: Int?
+    let newReplies: Int?
+}
+
+extension AppModel {
+    /// Reads the note's Slack link and its task, then marks the task's replies as seen.
+    func loadSlackNoteInfo(url: URL, text: String) -> SlackNoteInfo? {
+        let front = SlackNote.frontMatter(text)
+        guard let key = SlackNote.key(forNote: text), let permalink = front["slack"] else { return nil }
+        let store = try? SlackTaskStore()
+        let tagIDs = (try? store?.tags().map(\.id)) ?? []
+        let task = ((try? store?.tasks(tags: tagIDs, includeArchived: true)) ?? [])
+            .filter { SlackNote.key(for: $0) == key }
+            .max { ($0.number ?? -1) < ($1.number ?? -1) }
+        guard let task else { return SlackNoteInfo(url: url, permalink: permalink, channel: nil, number: nil, newReplies: nil) }
+        var seen = defaults.dictionary(forKey: "slackNoteSeenReplies") as? [String: Int] ?? [:]
+        let baseline = SlackNote.baseline(seen: seen[key], frontMatterReplies: front["replies"])
+        let new = SlackNote.newReplies(baseline: baseline, taskReplies: task.replies)
+        if let replies = task.replies {
+            seen[key] = replies
+            defaults.set(seen, forKey: "slackNoteSeenReplies")
+        }
+        return SlackNoteInfo(url: url, permalink: task.permalink, channel: task.channelName.map { "#\($0)" } ?? task.channelID, number: task.number, newReplies: new)
+    }
+}

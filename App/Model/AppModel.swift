@@ -27,6 +27,8 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var selection: URL?
     @Published var session: DocumentSession?
     @Published var mode: ViewMode = .view
+    /// The "From Slack" bar for the open note, when its front matter links a thread.
+    @Published var slackNoteInfo: SlackNoteInfo?
     @Published var showSidebar = true
     @Published var showTasks = false
     @Published var showHome = false
@@ -192,6 +194,7 @@ enum ViewMode: String { case view, edit, editPreview }
             renderMillis = nil
             markdownPreview = nil
             renderError = nil
+            slackNoteInfo = nil
             if Playground.contains(url, in: playgroundDirectory) {
                 if modeBeforePlayground == nil { modeBeforePlayground = mode }
                 mode = .editPreview
@@ -201,6 +204,7 @@ enum ViewMode: String { case view, edit, editPreview }
                 if let saved = modeBeforePlayground { mode = saved; modeBeforePlayground = nil }
                 if DocumentKind(url: url) == .markdown { mode = .view }
                 recordRecent(url)
+                slackNoteInfo = DocumentKind(url: url) == .markdown ? loadSlackNoteInfo(url: url, text: session?.text ?? "") : nil
             }
             defaults.set(url.path, forKey: "lastFile")
             scheduleRender(debounce: false)

@@ -6,7 +6,10 @@ struct MarkdownPane: View {
     let url: URL
 
     var body: some View {
-        MarkdownView(preview: model.markdownPreview, baseDirectory: url.deletingLastPathComponent(), theme: model.theme, finds: model.findRequests)
+        VStack(spacing: 0) {
+            if let info = model.slackNoteInfo, info.url == url { SlackNoteBar(info: info) }
+            MarkdownView(preview: model.markdownPreview, baseDirectory: url.deletingLastPathComponent(), theme: model.theme, finds: model.findRequests)
+        }
     }
 }
 
