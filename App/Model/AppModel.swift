@@ -30,6 +30,8 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var showSidebar = true
     @Published var showTasks = false
     @Published var showHome = false
+    /// The onboarding step this window shows (1–3), or nil; in memory only.
+    @Published var onboardingStep: Int?
     @Published var showFlows = false
     @Published var query = ""
     @Published var searching = false

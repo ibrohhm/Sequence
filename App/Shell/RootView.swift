@@ -11,6 +11,8 @@ struct RootView: View {
         Group {
             if let error = model.setupError {
                 SetupMessageView(error: error) { model.resolveTools() }
+            } else if model.onboardingStep != nil || (model.vaults.isEmpty && model.rootFolder == nil && !model.inPlayground) {
+                OnboardingView()
             } else if model.rootFolder == nil && !model.inPlayground {
                 VStack(spacing: 12) {
                     Text("Choose a vault of PlantUML and markdown files").font(.title2)
