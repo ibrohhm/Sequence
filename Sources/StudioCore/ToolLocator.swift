@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ToolError: Error, Equatable { case javaMissing, dotMissing, claudeMissing }
+public enum ToolError: Error, Equatable { case javaMissing, dotMissing, claudeMissing, nodeMissing }
 
 /// Finds Java and Graphviz `dot` on a Finder-launched app's limited PATH.
 public struct ToolLocator {
@@ -11,6 +11,16 @@ public struct ToolLocator {
         let home = FileManager.default.homeDirectoryForCurrentUser
         return [home.appendingPathComponent(".local/bin"), home.appendingPathComponent(".claude/local"), home.appendingPathComponent(".npm-global/bin"),
                 URL(fileURLWithPath: "/opt/homebrew/bin"), URL(fileURLWithPath: "/usr/local/bin")]
+    }
+
+    /// Where Node is usually installed: Homebrew, Volta, and the newest nvm version.
+    public static var nodeDirs: [URL] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let nvm = home.appendingPathComponent(".nvm/versions/node")
+        let newest = ((try? FileManager.default.contentsOfDirectory(atPath: nvm.path)) ?? [])
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+            .first.map { [nvm.appendingPathComponent($0).appendingPathComponent("bin")] } ?? []
+        return [URL(fileURLWithPath: "/opt/homebrew/bin"), URL(fileURLWithPath: "/usr/local/bin"), home.appendingPathComponent(".volta/bin")] + newest
     }
 
     /// The `bin` directory of the Java runtime bundled in the app's resources, if any.
@@ -35,6 +45,11 @@ public struct ToolLocator {
 
     public func dot() throws -> URL {
         guard let url = find("dot", verify: { _ in true }) else { throw ToolError.dotMissing }
+        return url
+    }
+
+    public func node() throws -> URL {
+        guard let url = find("node", verify: { _ in true }) else { throw ToolError.nodeMissing }
         return url
     }
 
