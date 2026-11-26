@@ -9,6 +9,11 @@ window.__sequenceCopy = function () {
   if (!s) return Promise.resolve(null);
   var r = s.getBoundingClientRect();
   var clone = s.cloneNode(true);
+  // The HTML parser turns PlantUML's <?plantuml-src?> into a comment that may hold "--", which is invalid XML.
+  var walker = document.createTreeWalker(clone, NodeFilter.SHOW_COMMENT);
+  var comments = [];
+  while (walker.nextNode()) comments.push(walker.currentNode);
+  comments.forEach(function (n) { n.remove(); });
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.setAttribute('width', r.width);
   clone.setAttribute('height', r.height);
