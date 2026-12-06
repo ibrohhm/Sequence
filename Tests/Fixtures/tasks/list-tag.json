@@ -1,0 +1,7 @@
+{
+  "tag": {"id": "list-tag", "name": "Saved", "kind": "list", "slack_list": "saved", "reactions": [], "columns": [], "position": 1, "builtin": true},
+  "tasks": [
+    {"number": 7, "channel_id": "C09XYZ", "channel_name": "incidents", "thread_ts": "1733600000.000200", "permalink": "https://amartha.slack.com/archives/C09XYZ/p1733600000000200", "status": "", "archived": false, "tagged": "2026-12-03", "synced": null, "replies": 3, "replies_at_tag": 3, "summary_replies": null, "last_reply": null, "reactions": [], "snippet": "Read the incident notes", "summary": null, "next_action": null}
+  ],
+  "unreadable": []
+}

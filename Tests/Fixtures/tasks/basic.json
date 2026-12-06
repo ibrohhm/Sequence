@@ -1,0 +1,8 @@
+{
+  "tag": {"id": "basic", "name": "Ticket Oncall", "kind": "board", "slack_list": "none", "reactions": ["ticket"], "columns": ["Todo", "In progress", "Blocked", "Done"], "position": 2, "builtin": false},
+  "tasks": [
+    {"number": 1, "channel_id": "C01ABC", "channel_name": "payments", "thread_ts": "1733480000.123400", "permalink": "https://amartha.slack.com/archives/C01ABC/p1733480000123400", "status": "In progress", "archived": false, "tagged": "2026-12-01", "synced": "2026-12-05T08:00:00Z", "replies": 12, "replies_at_tag": 9, "summary_replies": 11, "last_reply": "2026-12-05T07:55:00Z", "reactions": ["ticket", "eyes"], "snippet": "Refund stuck e-wallet payment\nsecond line of the thread", "summary": "Customer paid twice; refund pending vendor confirmation.", "next_action": "Ask vendor for the refund reference."},
+    {"number": 2, "channel_id": "C02DEF", "channel_name": null, "thread_ts": "1733500000.000100", "permalink": "https://amartha.slack.com/archives/C02DEF/p1733500000000100", "status": "Todo", "archived": true, "tagged": "2026-12-02", "synced": null, "replies": null, "replies_at_tag": null, "summary_replies": null, "last_reply": null, "reactions": [], "snippet": "Callback retries", "summary": null, "next_action": null}
+  ],
+  "unreadable": []
+}

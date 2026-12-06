@@ -1,0 +1,7 @@
+{
+  "tag": {"id": "user-lines", "name": "Todo", "kind": "board", "slack_list": "todo", "reactions": [], "columns": ["Todo", "In progress", "Blocked", "Done"], "position": 0, "builtin": true},
+  "tasks": [
+    {"number": 3, "channel_id": "C01ABC", "channel_name": "payments", "thread_ts": "1733480000.123400", "permalink": "https://amartha.slack.com/archives/C01ABC/p1733480000123400", "status": "Todo", "archived": false, "tagged": "2026-12-01", "synced": null, "replies": 4, "replies_at_tag": 4, "summary_replies": null, "last_reply": null, "reactions": [], "snippet": "Vendor timeout", "summary": "Old summary.", "next_action": "Old next."}
+  ],
+  "unreadable": []
+}

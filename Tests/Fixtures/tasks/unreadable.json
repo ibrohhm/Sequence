@@ -1,0 +1,7 @@
+{
+  "tag": {"id": "unreadable", "name": "Todo", "kind": "board", "slack_list": "todo", "reactions": [], "columns": ["Todo", "In progress", "Blocked", "Done"], "position": 0, "builtin": true},
+  "tasks": [
+    {"number": 5, "channel_id": "C02DEF", "channel_name": "ops", "thread_ts": "1733500000.000100", "permalink": "https://amartha.slack.com/archives/C02DEF/p1733500000000100", "status": "Todo", "archived": false, "tagged": "2026-12-02", "synced": null, "replies": null, "replies_at_tag": null, "summary_replies": null, "last_reply": null, "reactions": [], "snippet": "Good one", "summary": null, "next_action": null}
+  ],
+  "unreadable": [10]
+}
