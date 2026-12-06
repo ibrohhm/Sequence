@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createChecklist, editChecklist, getChecklist, listChecklists, slugify } from "../src/checklisttools.ts";
-import { openDb } from "../src/slackdb.ts";
 import { VaultError } from "../src/errors.ts";
 import { makeVault } from "./helpers.ts";
 
@@ -13,98 +11,88 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 const LIST = "---\nchecklist: true\n---\n# Launch\n\n## Prep\n- [ ] write docs\n- [x] book room\n\n## Ship\n- [ ] deploy\n";
 
 async function setup(files: Record<string, string> = { "checklists/launch.md": LIST }) {
-  process.env.SEQUENCE_SLACK_DB = join(await mkdtemp(join(tmpdir(), "cl-db-")), "t.db");
   const v = await makeVault(files, { git: true });
-  const rows = () => {
-    const db = openDb();
-    try {
-      return db.prepare("SELECT vault, path, section, item, old_text, action, author, time FROM checklist_edits ORDER BY id").all() as Record<string, string | null>[];
-    } finally {
-      db.close();
-    }
-  };
-  return { v, rows, read: (rel: string) => readFile(join(v.path, rel), "utf8") };
+  return { v, head: () => git(v.path, "rev-parse", "HEAD"), read: (rel: string) => readFile(join(v.path, rel), "utf8") };
 }
 
-test("set_checked writes file, logs row, commits", async () => {
-  const { v, rows, read } = await setup();
+test("set_checked writes file and commits", async () => {
+  const { v, read } = await setup();
   const r = await editChecklist([v], "set_checked", { path: "checklists/launch.md", section: "Prep", item: "write docs", checked: true });
   assert.equal(r.committed, true);
   assert.match(await read("checklists/launch.md"), /- \[x\] write docs/);
   assert.equal(git(v.path, "log", "-1", "--format=%s"), "mcp: set_checked checklists/launch.md");
-  const [row] = rows();
-  assert.deepEqual({ ...row, time: typeof row.time }, { vault: v.id, path: "checklists/launch.md", section: "Prep", item: "write docs", old_text: null, action: "checked", author: "claude", time: "string" });
-  assert.ok(!Number.isNaN(Date.parse(row.time!)));
 });
 
-test("set_checked to the state it already has logs and commits nothing", async () => {
-  const { v, rows } = await setup();
+test("set_checked to the state it already has commits nothing", async () => {
+  const { v } = await setup();
   const head = git(v.path, "rev-parse", "HEAD");
   const r = await editChecklist([v], "set_checked", { path: "checklists/launch.md", section: "Prep", item: "book room", checked: true });
   assert.equal(r.committed, false);
-  assert.equal(rows().length, 0);
+  assert.equal(r.changed, false);
   assert.equal(git(v.path, "rev-parse", "HEAD"), head);
 });
 
-test("missing item errors without log or write", async () => {
-  const { v, rows, read } = await setup();
+test("missing item errors without write", async () => {
+  const { v, read } = await setup();
   const head = git(v.path, "rev-parse", "HEAD");
   await assert.rejects(editChecklist([v], "set_checked", { path: "checklists/launch.md", section: "Prep", item: "nope", checked: true }), VaultError);
-  assert.equal(rows().length, 0);
   assert.equal(await read("checklists/launch.md"), LIST);
   assert.equal(git(v.path, "rev-parse", "HEAD"), head);
 });
 
 test("a file that is not a checklist is refused", async () => {
-  const { v, rows } = await setup({ "a/note.md": "# hi\n- [ ] x\n" });
+  const { v, head, read } = await setup({ "a/note.md": "# hi\n- [ ] x\n" });
+  const before = head();
   await assert.rejects(editChecklist([v], "add_item", { path: "a/note.md", text: "y" }), /a\/note\.md is not a checklist/);
   await assert.rejects(getChecklist([v], "a/note.md"), /is not a checklist/);
   await assert.rejects(editChecklist([v], "add_item", { path: "../x.md", text: "y" }));
-  assert.equal(rows().length, 0);
+  assert.equal(await read("a/note.md"), "# hi\n- [ ] x\n");
+  assert.equal(head(), before);
 });
 
-test("rename_item logs old_text, rename_section uses the new title", async () => {
-  const { v, rows } = await setup();
+test("rename_item and rename_section rewrite the file", async () => {
+  const { v, read } = await setup();
   await editChecklist([v], "rename_item", { path: "checklists/launch.md", section: "Prep", item: "write docs", to: "write the docs" });
   await editChecklist([v], "rename_section", { path: "checklists/launch.md", section: "Ship", to: "Release" });
-  const [a, b] = rows();
-  assert.deepEqual([a.action, a.section, a.item, a.old_text], ["renamed", "Prep", "write the docs", "write docs"]);
-  assert.deepEqual([b.action, b.section, b.item, b.old_text], ["renamed", "Release", null, "Ship"]);
+  assert.equal(await read("checklists/launch.md"), LIST.replace("write docs", "write the docs").replace("## Ship", "## Release"));
 });
 
-test("section and checklist ops log with null item", async () => {
-  const { v, rows, read } = await setup();
+test("section and checklist ops each commit", async () => {
+  const { v, read } = await setup();
   const p = "checklists/launch.md";
   await editChecklist([v], "add_section", { path: p, title: "Later" });
   await editChecklist([v], "move_section", { path: p, section: "Later", direction: "up" });
   await editChecklist([v], "delete_section", { path: p, section: "Later" });
   await editChecklist([v], "rename_checklist", { path: p, title: "Launch 2" });
-  assert.deepEqual(rows().map((r) => [r.action, r.section, r.item, r.old_text]), [
-    ["added", "Later", null, null],
-    ["moved", "Later", null, null],
-    ["deleted", "Later", null, null],
-    ["renamed", null, null, "Launch"],
+  assert.deepEqual(git(v.path, "log", "-4", "--format=%s").split("\n"), [
+    `mcp: rename_checklist ${p}`, `mcp: delete_section ${p}`, `mcp: move_section ${p}`, `mcp: add_section ${p}`,
   ]);
-  assert.match(await read(p), /# Launch 2/);
+  const text = await read(p);
+  assert.match(text, /^# Launch 2$/m);
+  assert.doesNotMatch(text, /Later/);
 });
 
-test("add_item, move_item and delete_item log the item", async () => {
-  const { v, rows } = await setup();
+test("add_item, move_item and delete_item edit the item", async () => {
+  const { v, read } = await setup();
   const p = "checklists/launch.md";
   await editChecklist([v], "add_item", { path: p, section: "Prep", text: "  hire\nme ", after: "write docs" });
+  assert.match(await read(p), /- \[ \] write docs\n- \[ \] hire me\n/);
   await editChecklist([v], "move_item", { path: p, section: "Prep", item: "hire me", direction: "up" });
+  assert.match(await read(p), /## Prep\n- \[ \] hire me\n- \[ \] write docs\n/);
   await editChecklist([v], "delete_item", { path: p, section: "Prep", item: "hire me" });
-  assert.deepEqual(rows().map((r) => [r.action, r.section, r.item]), [["added", "Prep", "hire me"], ["moved", "Prep", "hire me"], ["deleted", "Prep", "hire me"]]);
+  assert.equal(await read(p), LIST);
 });
 
-test("a move that changes nothing logs nothing", async () => {
-  const { v, rows } = await setup();
-  await editChecklist([v], "move_item", { path: "checklists/launch.md", section: "Prep", item: "write docs", direction: "up" });
-  assert.equal(rows().length, 0);
+test("a move that changes nothing commits nothing", async () => {
+  const { v, head } = await setup();
+  const before = head();
+  const r = await editChecklist([v], "move_item", { path: "checklists/launch.md", section: "Prep", item: "write docs", direction: "up" });
+  assert.equal(r.changed, false);
+  assert.equal(head(), before);
 });
 
-test("create_checklist puts file under checklists/, dedupes and logs", async () => {
-  const { v, rows, read } = await setup({ "a/x.md": "x" });
+test("create_checklist puts file under checklists/ and dedupes", async () => {
+  const { v, read } = await setup({ "a/x.md": "x" });
   const r = await createChecklist([v], "BRI VA refund window!", ["Prep"]);
   assert.equal(r.path, "checklists/bri-va-refund-window.md");
   assert.match(await read(r.path), /^---\nchecklist: true\n---\n# BRI VA refund window!\n\n## Prep\n/);
@@ -112,7 +100,6 @@ test("create_checklist puts file under checklists/, dedupes and logs", async () 
   assert.equal(r2.path, "checklists/bri-va-refund-window-2.md");
   assert.equal((await createChecklist([v], "BRI VA refund window!")).path, "checklists/bri-va-refund-window-3.md");
   assert.equal(git(v.path, "log", "-1", "--format=%s"), "mcp: create checklists/bri-va-refund-window-3.md");
-  assert.deepEqual([rows()[0].action, rows()[0].section, rows()[0].item, rows()[0].path], ["added", null, null, "checklists/bri-va-refund-window.md"]);
 });
 
 test("slugify matches SlackNote.slug", () => {
@@ -152,8 +139,9 @@ test("a user save during the edit survives alongside the op", async () => {
   assert.match(text, /- \[x\] deploy/);
 });
 
-test("a file that keeps changing is refused without log or write", async () => {
-  const { v, rows } = await setup();
+test("a file that keeps changing is refused without commit", async () => {
+  const { v, head } = await setup();
+  const before = head();
   const { hooks } = await import("../src/checklisttools.ts");
   let n = 0;
   hooks.afterRead = async () => {
@@ -164,21 +152,20 @@ test("a file that keeps changing is refused without log or write", async () => {
   } finally {
     hooks.afterRead = undefined;
   }
-  assert.equal(rows().length, 0);
+  assert.equal(head(), before);
 });
 
-test("non-UTF-8 file is refused untouched and unlogged; list skips it", async () => {
-  const { v, rows } = await setup();
+test("non-UTF-8 file is refused untouched; list skips it", async () => {
+  const { v } = await setup();
   const bad = Buffer.concat([Buffer.from("---\nchecklist: true\n---\n# Bad\n\n- [ ] caf"), Buffer.from([0xe9]), Buffer.from("\n")]);
   await writeFile(join(v.path, "checklists/bad.md"), bad);
   await assert.rejects(editChecklist([v], "add_item", { path: "checklists/bad.md", text: "y" }), /checklists\/bad\.md is not UTF-8 text/);
   assert.deepEqual(await readFile(join(v.path, "checklists/bad.md")), bad);
-  assert.equal(rows().length, 0);
   assert.deepEqual((await listChecklists([v])).map((c) => c.path), ["checklists/launch.md"]);
 });
 
-test("rows log trimmed section names", async () => {
-  const { v, rows } = await setup();
+test("a padded section name finds the section", async () => {
+  const { v, read } = await setup();
   await editChecklist([v], "add_item", { path: "checklists/launch.md", section: " Prep ", text: "pack " });
-  assert.equal(rows()[0].section, "Prep");
+  assert.match(await read("checklists/launch.md"), /- \[x\] book room\n- \[ \] pack\n\n## Ship/);
 });

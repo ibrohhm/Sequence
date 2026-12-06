@@ -29,7 +29,7 @@ struct ChecklistsView: View {
                     sidebar.frame(width: 300).frame(maxHeight: .infinity, alignment: .top).pane(model.theme)
                     Group {
                         if let entry = list.current {
-                            ChecklistDetailView(entry: entry, vaultName: vaultName, readOnly: editorHasUnsavedChanges(entry), marks: list.marks)
+                            ChecklistDetailView(entry: entry, vaultName: vaultName, readOnly: editorHasUnsavedChanges(entry))
                                 .id(entry.relPath)
                         } else {
                             Color.clear

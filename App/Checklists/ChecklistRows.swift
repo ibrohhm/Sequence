@@ -55,29 +55,12 @@ struct ChecklistMenuButton: View {
     }
 }
 
-/// A small label for Claude's changes: orange for "new" marks, neutral for counts.
-struct ChecklistMarkChip: View {
-    @EnvironmentObject var model: AppModel
-    let text: String
-    let new: Bool
-
-    var body: some View {
-        Text(text).font(.system(size: 11, weight: .medium))
-            .foregroundStyle(new ? model.theme.accent : model.theme.chipText)
-            .lineLimit(1).fixedSize()
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(Capsule().fill(new ? model.theme.attentionFill : model.theme.chipFill))
-    }
-}
-
 /// One item: a checkbox that ticks on click, then the text; checked items are struck through and muted. Double-click renames.
 struct ChecklistItemRow: View {
     @EnvironmentObject var model: AppModel
     let item: ChecklistItem
     let current: Bool
     let readOnly: Bool
-    /// When Claude added or un-checked this item since the checklist was last seen.
-    var mark: Date?
     let menu: [ChecklistMenuEntry]
     let onTick: () -> Void
     let onSelect: () -> Void
@@ -95,7 +78,6 @@ struct ChecklistItemRow: View {
                 .strikethrough(item.checked, color: model.theme.subtitleText)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let mark { ChecklistMarkChip(text: ChecklistMarks.newChip(mark, now: Date()), new: true) }
             if !menu.isEmpty { ChecklistMenuButton(entries: menu).opacity(hovering || current ? 1 : 0) }
         }
         .padding(.horizontal, 6).padding(.vertical, 5)

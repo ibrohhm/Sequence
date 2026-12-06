@@ -37,9 +37,7 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var showTasks = false
     /// The onboarding step this window shows (1–3), or nil; in memory only.
     @Published var onboardingStep: Int?
-    @Published var showChecklists = false {
-        didSet { if oldValue && !showChecklists { checklists.leave() } }
-    }
+    @Published var showChecklists = false
     /// The Checklists page's data; refreshed on vault changes while the page shows.
     let checklists = ChecklistsModel()
     @Published var query = ""
@@ -139,7 +137,6 @@ enum ViewMode: String { case view, edit, editPreview }
     }
 
     func windowClosed() {
-        checklists.leave()
         guard AppModel.active === self else { return }
         AppModel.active = nil
         store.hasWindow = false
@@ -366,7 +363,7 @@ enum ViewMode: String { case view, edit, editPreview }
         if inPlayground { closePlayground() }
         showTasks = false
         showChecklists = true
-        checklists.refresh(root: rootFolder, vault: activeVault?.id)
+        checklists.refresh(root: rootFolder)
     }
 
 }

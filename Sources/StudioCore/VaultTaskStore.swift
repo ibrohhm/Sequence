@@ -1,5 +1,10 @@
 import Foundation
 
+public struct SlackStoreError: Error, LocalizedError {
+    public let message: String
+    public var errorDescription: String? { message }
+}
+
 /// The Slack tags and tasks of one vault: one `tasks/<tag id>.md` file per tag.
 public final class VaultTaskStore {
     /// What `add` did with a pasted link.

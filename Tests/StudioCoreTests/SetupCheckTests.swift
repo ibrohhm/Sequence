@@ -26,7 +26,7 @@ import Testing
         #expect(status == .ready("/n/node · v22.11.0"))
     }
 
-    /// The server uses node:sqlite, which older Node versions do not have; such a Node must never read Ready.
+    /// A Node below the supported minimum must never read Ready.
     @Test func nodeOlderThan22_5IsTooOld() async throws {
         #expect(try await check((0, "v20.1.0", "")).node(URL(fileURLWithPath: "/n/node")) == .needsYou("Node v20.1.0 is too old"))
         #expect(try await check((0, "v22.4.9", "")).node(URL(fileURLWithPath: "/n/node")) == .needsYou("Node v22.4.9 is too old"))

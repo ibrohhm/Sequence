@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { applyTaskOp, parseTaskFile, renderTaskFile, type TagMeta, type TaskFileOp, type TaskRecord } from "../src/taskfile.ts";
-import { getSlackTask, upsertSlackTask, type UpsertInput } from "../src/slacktasks.ts";
+import { STANDARD_COLUMNS, getSlackTask, upsertSlackTask, type UpsertInput } from "../src/slacktasks.ts";
 import { makeVault } from "./helpers.ts";
 
 const NOW = new Date("2026-11-15T10:00:00Z");
@@ -450,4 +450,12 @@ test("a failed upsert does not block the next one", async () => {
   const [bad, ok] = await Promise.allSettled([upsertSlackTask(root, { ...BASE, replies: -1 }, NOW), upsertSlackTask(root, BASE, NOW)]);
   assert.equal(bad.status, "rejected");
   assert.equal(ok.status, "fulfilled");
+});
+
+test("the Swift column constant equals STANDARD_COLUMNS", async () => {
+  const swift = await readFile(join(import.meta.dirname, "..", "..", "Sources", "StudioCore", "SlackColumns.swift"), "utf8");
+  const match = /static let all(?::\s*\[String\])?\s*=\s*\[([^\]]*)\]/.exec(swift);
+  assert.ok(match, "SlackColumns.swift must define static let all");
+  const names = [...match[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(names, STANDARD_COLUMNS);
 });

@@ -1,8 +1,10 @@
 import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { STANDARD_COLUMNS } from "./slackdb.ts";
 import { readTagFiles } from "./slacktags.ts";
 import { applyTaskOp, parseTaskFile, type TaskRecord } from "./taskfile.ts";
+
+/** The columns every board tag shares; the last one counts as done. */
+export const STANDARD_COLUMNS = ["Todo", "In progress", "Blocked", "Done"];
 
 export type UpsertInput = {
   tag: string;

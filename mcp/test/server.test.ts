@@ -4,18 +4,16 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { makeVault, vaultsFile } from "./helpers.ts";
 
 const NAMES = ["add_item", "add_section", "create_checklist", "create_project", "create_topic", "delete_item", "delete_section", "edit_topic", "find_topic", "get_checklist", "get_slack_task", "list_checklists", "list_projects", "list_slack_tags", "list_vaults", "move_item", "move_section", "overwrite_topic", "read_topic", "rename_checklist", "rename_item", "rename_section", "search_content", "set_checked", "upsert_slack_task"];
 
-async function connect(vaultsPath: string, slackDb?: string): Promise<Client> {
+async function connect(vaultsPath: string): Promise<Client> {
   const client = new Client({ name: "test", version: "0" });
   await client.connect(new StdioClientTransport({
     command: "node",
     args: [join(import.meta.dirname, "..", "dist", "index.js")],
-    env: { ...process.env, SEQUENCE_VAULTS_FILE: vaultsPath, ...(slackDb ? { SEQUENCE_SLACK_DB: slackDb } : {}) } as Record<string, string>,
+    env: { ...process.env, SEQUENCE_VAULTS_FILE: vaultsPath } as Record<string, string>,
   }));
   return client;
 }
@@ -183,8 +181,7 @@ test("get_slack_task returns a card by the number upsert reported, and errors fo
 
 test("checklist tools: set_checked round trip and required fields", async () => {
   const v = await makeVault({ "checklists/a.md": "---\nchecklist: true\n---\n# A\n- [ ] one\n" }, { git: true });
-  const db = join(await mkdtemp(join(tmpdir(), "srv-cl-")), "t.db");
-  const client = await connect(await vaultsFile([v]), db);
+  const client = await connect(await vaultsFile([v]));
   try {
     const ok = await client.callTool({ name: "set_checked", arguments: { path: "checklists/a.md", item: "one", checked: true } });
     assert.equal(JSON.parse(text(ok)).changed, true);
