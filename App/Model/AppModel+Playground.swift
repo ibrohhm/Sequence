@@ -13,7 +13,6 @@ extension AppModel {
         showTasks = false
         showFlows = false
         showChecklists = false
-        showHome = false
         guard let url = try? Playground.ensureFile(for: kind ?? playgroundKind, in: playgroundDirectory) else {
             notice = "Could not open the playground."
             return

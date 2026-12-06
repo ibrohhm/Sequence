@@ -10,7 +10,6 @@ extension AppModel {
         showTasks = false
         showFlows = false
         showChecklists = false
-        showHome = false
         showSidebar = true
         searching = false
         query = ""
@@ -34,7 +33,6 @@ extension AppModel {
         showTasks = false
         showFlows = false
         showChecklists = false
-        showHome = false
         showSidebar = true
         searching = true
     }
@@ -58,7 +56,6 @@ extension AppModel {
         showTasks = false
         showFlows = false
         showChecklists = false
-        showHome = false
         showSidebar = true
         searching.toggle()
         query = ""

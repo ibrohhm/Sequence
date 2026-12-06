@@ -50,7 +50,6 @@ extension AppModel {
         showTasks = false
         showFlows = false
         showChecklists = false
-        showHome = true
         rescan()
         watcher?.stop()
         watcher = FolderWatcher(root: url) { [weak self] in

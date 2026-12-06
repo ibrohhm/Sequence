@@ -35,7 +35,6 @@ enum ViewMode: String { case view, edit, editPreview }
     var openInSplit: URL?
     @Published var showSidebar = true
     @Published var showTasks = false
-    @Published var showHome = false
     /// The onboarding step this window shows (1–3), or nil; in memory only.
     @Published var onboardingStep: Int?
     @Published var showFlows = false
@@ -114,6 +113,9 @@ enum ViewMode: String { case view, edit, editPreview }
         resolveTools()
         if restoreSession, let path = defaults.string(forKey: "rootFolder"), FileManager.default.fileExists(atPath: path) {
             openRoot(URL(fileURLWithPath: path))
+            if let last = defaults.string(forKey: "lastFile"), last.hasPrefix(path + "/"), FileManager.default.fileExists(atPath: last) {
+                select(URL(fileURLWithPath: last))
+            }
         }
     }
 
@@ -172,7 +174,6 @@ enum ViewMode: String { case view, edit, editPreview }
         showTasks = false
         showFlows = false
         showChecklists = false
-        showHome = false
         if inPlayground, session?.isDirty == true { save() }
         if let current = session, current.isDirty, current.url != url {
             pendingSelection = url
@@ -348,24 +349,13 @@ enum ViewMode: String { case view, edit, editPreview }
         if inPlayground { closePlayground() }
         showFlows = false
         showChecklists = false
-        showHome = false
         showTasks = true
-    }
-
-    /// Shows the Home page in place of the file detail.
-    func openHome() {
-        if inPlayground { closePlayground() }
-        showTasks = false
-        showFlows = false
-        showChecklists = false
-        showHome = true
     }
 
     /// Shows the Flows page in place of the file detail.
     func openFlows() {
         if inPlayground { closePlayground() }
         showTasks = false
-        showHome = false
         showChecklists = false
         showFlows = true
     }
@@ -375,7 +365,6 @@ enum ViewMode: String { case view, edit, editPreview }
         if inPlayground { closePlayground() }
         showTasks = false
         showFlows = false
-        showHome = false
         showChecklists = true
         checklists.refresh(root: rootFolder, vault: activeVault?.id)
     }

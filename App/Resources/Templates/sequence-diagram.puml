@@ -1,7 +1,0 @@
-@startuml
-actor User
-participant Service
-
-User -> Service : request
-Service --> User : response
-@enduml

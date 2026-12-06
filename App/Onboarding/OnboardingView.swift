@@ -460,7 +460,6 @@ private struct SlackStep: View {
             }
         }
         model.onboardingStep = nil
-        model.openHome()
     }
 }
 

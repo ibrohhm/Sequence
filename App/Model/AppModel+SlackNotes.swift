@@ -16,7 +16,6 @@ extension AppModel {
                     showTasks = false
                     showFlows = false
                     showChecklists = false
-                    showHome = false
                 } else {
                     select(url)
                 }
