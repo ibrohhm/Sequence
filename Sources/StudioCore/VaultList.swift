@@ -11,6 +11,8 @@ public struct Vault: Codable, Equatable, Identifiable, Sendable {
 /// The user's vaults, saved as JSON.
 public struct VaultList: Codable, Equatable, Sendable {
     public private(set) var vaults: [Vault] = []
+    /// Id of the vault the app last had open; the MCP tools default to it.
+    public var lastOpened: String?
 
     public init() {}
 

@@ -324,6 +324,75 @@ public final class SlackTaskStore {
         }
     }
 
+    // MARK: Migration to the vault
+
+    /// Every tag row, for the one-time move to tag files; throws on a list column that is not a JSON string array.
+    public func legacyTags() throws -> [SlackTag] {
+        let all = try rows("SELECT id, name, kind, slack_list, reactions, columns, position, builtin FROM tags ORDER BY position, id", []) { statement -> Result<SlackTag, SlackStoreError> in
+            func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
+            guard let kind = SlackTagKind(rawValue: text(2)), let list = SlackList(rawValue: text(3)),
+                  let reactions = Self.strictList(text(4)), let columns = Self.strictList(text(5)) else {
+                return .failure(SlackStoreError(message: "Tag \(text(0)) has a value the migration cannot read"))
+            }
+            return .success(SlackTag(id: text(0), name: text(1), kind: kind, slackList: list, reactions: reactions, columns: columns,
+                                     position: Int(sqlite3_column_int64(statement, 6)), builtin: sqlite3_column_int64(statement, 7) != 0))
+        }
+        return try all.map { try $0.get() }
+    }
+
+    /// Every task row of every tag, archived included, in insertion order; throws on a last reply or reactions value it cannot read.
+    public func legacyTasks() throws -> [SlackTask] {
+        let sql = """
+        SELECT tag, channel_id, thread_ts, permalink, channel_name, snippet, replies, replies_at_tag, last_reply, tagged, synced, status, archived,
+               summary, next_action, summary_replies, number, reactions
+        FROM tasks ORDER BY rowid
+        """
+        let all = try rows(sql, []) { statement -> Result<SlackTask, SlackStoreError> in
+            func text(_ column: Int32) -> String? {
+                sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : sqlite3_column_text(statement, column).map { String(cString: $0) }
+            }
+            func int(_ column: Int32) -> Int? {
+                sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(statement, column))
+            }
+            let id = "\(text(0) ?? "")/\(text(1) ?? "")/\(text(2) ?? "")"
+            var lastReply: Date?
+            if let raw = text(8), !raw.isEmpty {
+                guard let date = ISO8601DateFormatter().date(from: raw) ?? Self.timeFormatter.date(from: raw) else {
+                    return .failure(SlackStoreError(message: "Task \(id) has an unreadable last reply \(raw)"))
+                }
+                lastReply = date
+            }
+            var reactions: [String] = []
+            if let raw = text(17) {
+                guard let list = Self.strictList(raw) else { return .failure(SlackStoreError(message: "Task \(id) has unreadable reactions \(raw)")) }
+                reactions = list
+            }
+            return .success(SlackTask(
+                tag: text(0) ?? "", channelID: text(1) ?? "", threadTS: text(2) ?? "", permalink: text(3) ?? "", channelName: text(4), snippet: text(5),
+                replies: int(6), repliesAtTag: int(7), lastReply: lastReply, tagged: text(9) ?? "", synced: text(10), status: text(11) ?? "",
+                archived: (int(12) ?? 0) != 0, summary: text(13), nextAction: text(14), summaryReplies: int(15), number: int(16), reactions: reactions
+            ))
+        }
+        return try all.map { try $0.get() }
+    }
+
+    /// Drops the `tasks` and `tags` tables in one transaction; `checklist_edits` stays.
+    public func dropTaskTables() throws {
+        try exec("BEGIN IMMEDIATE")
+        do {
+            try exec("DROP TABLE IF EXISTS tasks")
+            try exec("DROP TABLE IF EXISTS tags")
+            try exec("COMMIT")
+        } catch {
+            try? exec("ROLLBACK")
+            throw error
+        }
+    }
+
+    private static func strictList(_ text: String) -> [String]? {
+        text.isEmpty ? [] : try? JSONDecoder().decode([String].self, from: Data(text.utf8))
+    }
+
     public func dataVersion() throws -> Int {
         try rows("PRAGMA data_version", []) { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
     }
