@@ -29,6 +29,7 @@ struct MarkdownView: NSViewRepresentable {
         view.listen(to: finds)
         view.navigationDelegate = context.coordinator
         view.configuration.userContentController.add(context.coordinator, name: "outline")
+        view.configuration.userContentController.add(context.coordinator, name: "copyText")
         view.setValue(false, forKey: "drawsBackground")
         context.coordinator.webView = view
         context.coordinator.theme = theme
@@ -64,7 +65,7 @@ struct MarkdownView: NSViewRepresentable {
         <style>\(Theme.cssVariables)\(AppResources.text("markdown.css"))</style><script>\(AppResources.text("marked.min.js"))</script></head>
         <body><article id="c"></article>
         <div id="ov" hidden><button id="ovx" title="Close (Esc)">✕</button><div id="ovb"></div></div>
-        <script>\(AppResources.text("outline.js"))</script><script>\(AppResources.text("markdown.js"))</script></body></html>
+        <script>\(AppResources.text("outline.js"))</script><script>\(AppResources.text("blocks.js"))</script><script>\(AppResources.text("markdown.js"))</script></body></html>
         """
     }
 
@@ -93,7 +94,13 @@ struct MarkdownView: NSViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            if let shown = message.body as? Bool { UserDefaults.standard.set(shown, forKey: MarkdownView.outlineKey) }
+            switch (message.name, message.body) {
+            case ("outline", let shown as Bool): UserDefaults.standard.set(shown, forKey: MarkdownView.outlineKey)
+            case ("copyText", let text as String):
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            default: break
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

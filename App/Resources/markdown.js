@@ -45,6 +45,8 @@ window.renderDoc = function (doc) {
     html = html.split('<p>' + token + '</p>').join(box).split(token).join(box);
   });
   document.getElementById('c').innerHTML = html;
+  decorateCode();
+  decorateBlocks();
   buildToc();
   if (expanded >= 0) expand(expanded);
 };
@@ -119,3 +121,44 @@ toc.addEventListener('click', e => {
   else if (e.target.closest('#tochide')) setOutline(false);
 });
 tocShow.addEventListener('click', () => setOutline(true));
+function decorateCode() {
+  document.querySelectorAll('#c pre:not(.error)').forEach(pre => {
+    const code = pre.querySelector('code');
+    const box = document.createElement('div'), head = document.createElement('div');
+    const label = document.createElement('span'), copy = document.createElement('button');
+    box.className = 'codeblock';
+    head.className = 'code-head';
+    label.textContent = ((code && code.className.match(/language-(\S+)/)) || [])[1] || '';
+    copy.className = 'code-copy';
+    copy.title = 'Copy code';
+    copy.textContent = 'Copy';
+    head.append(label, copy);
+    pre.replaceWith(box);
+    box.append(head, pre);
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.code-copy');
+  if (!b) return;
+  const text = b.closest('.codeblock').querySelector('pre').textContent;
+  const handler = window.webkit?.messageHandlers?.copyText;
+  if (handler) handler.postMessage(text); else navigator.clipboard?.writeText(text);
+  b.textContent = 'Copied ✓';
+  b.classList.add('done');
+  clearTimeout(b.resetTimer);
+  b.resetTimer = setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1500);
+});
+function decorateBlocks() {
+  document.querySelectorAll('#c blockquote').forEach(q => {
+    const p = q.firstElementChild, node = p && p.tagName === 'P' && p.firstChild;
+    const found = node && node.nodeType === Node.TEXT_NODE && Blocks.alert(node.nodeValue);
+    if (!found) return;
+    node.nodeValue = found.rest;
+    if (!p.textContent.trim() && !p.querySelector('img, code')) p.remove();
+    const title = document.createElement('div');
+    title.className = 'callout-title';
+    title.textContent = found.type[0].toUpperCase() + found.type.slice(1);
+    q.classList.add('callout', 'callout-' + found.type);
+    q.prepend(title);
+  });
+}
