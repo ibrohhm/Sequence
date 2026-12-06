@@ -230,7 +230,8 @@ public enum TaskFile {
 
     private static func snippetLines(_ task: SlackTask) -> [String] {
         let text = (task.snippet ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? [] : text.components(separatedBy: .newlines).map { $0.isEmpty ? ">" : "> \($0)" }
+        return text.isEmpty ? [] : text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> \($0)" }
     }
 
     private static func blockLines(_ task: SlackTask) -> [String] {
@@ -368,13 +369,14 @@ extension TaskFile {
                 lines.insert(contentsOf: TaskFile.frontMatter(tag).map { $0 + newline } + [newline], at: 0)
                 return
             }
+            var close = start - 1
             for (key, value) in zip(TaskFile.tagKeys, TaskFile.tagValues(tag)) {
                 let line = TaskFile.tagLine(key, value)
-                let close = start - 1
                 if let i = (1..<close).first(where: { TaskFile.bare(lines[$0]).hasPrefix(key + ":") }) {
                     if TaskFile.bare(lines[i]) != line { lines[i] = line + (lines[i].hasSuffix("\r") ? "\r" : "") }
                 } else {
                     lines.insert(line + newline, at: close)
+                    close += 1
                 }
             }
         }

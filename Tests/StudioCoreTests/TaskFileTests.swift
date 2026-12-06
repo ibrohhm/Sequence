@@ -240,4 +240,17 @@ struct TaskFileTests {
         #expect(output.contains("custom: keep me\n"))
         #expect(try #require(TaskFile.parse(output, id: "a")).tag == tag)
     }
+
+    @Test func setTagInsertsMissingKeysInOrder() throws {
+        let tag = SlackTag(id: "a", name: "A", kind: .list, slackList: .saved, reactions: ["eyes"], columns: [], position: 3, builtin: true)
+        let output = try TaskFile.apply(.setTag(tag), to: "---\ntag: A\n---\n")
+        #expect(output == "---\ntag: A\nkind: list\nslack_list: saved\nreactions: eyes\ncolumns:\nposition: 3\nbuiltin: true\n---\n")
+    }
+
+    @Test func snippetWithCrlfRendersOneLinePerLine() {
+        var task = Self.task(2)
+        task.snippet = "one\r\ntwo\rthree\n\nfour"
+        let out = TaskFile.render(tag: Self.tag, tasks: [task])
+        #expect(out.contains("\n> one\n> two\n> three\n>\n> four\n"))
+    }
 }
