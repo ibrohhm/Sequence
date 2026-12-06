@@ -16,11 +16,17 @@ public enum TaskMigration {
 
     /// Backs up the database, writes one file per tag into the target vault, checks each file against the rows, then drops the tables.
     public static func run(dbPath: String, vaults: VaultList, targetID: String, today: Date) -> Outcome {
+        run(dbPath: dbPath, vaults: vaults, targetID: targetID, today: today, beforeDrop: {})
+    }
+
+    /// `beforeDrop` runs after the files are verified, just before the drop; tests write to the database there.
+    static func run(dbPath: String, vaults: VaultList, targetID: String, today: Date, beforeDrop: () -> Void) -> Outcome {
         let fm = FileManager.default
         guard fm.fileExists(atPath: dbPath) else { return .nothingToDo }
-        let store: SlackTaskStore, tags: [SlackTag], tasks: [SlackTask]
+        let store: SlackTaskStore, tags: [SlackTag], tasks: [SlackTask], version: Int
         do {
             store = try SlackTaskStore(path: dbPath)
+            version = try store.dataVersion()
             tags = try store.legacyTags()
             tasks = try store.legacyTasks()
         } catch {
@@ -72,8 +78,9 @@ public enum TaskMigration {
         for file in files {
             if let mismatch = verify(file, at: url(file.tag.id)) { return undo(mismatch) }
         }
+        beforeDrop()
         do {
-            try store.dropTaskTables()
+            try store.dropTaskTables(unchangedSince: version)
         } catch {
             return undo("Cannot drop the old tables: \(error.localizedDescription)")
         }

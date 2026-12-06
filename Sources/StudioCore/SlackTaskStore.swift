@@ -376,10 +376,11 @@ public final class SlackTaskStore {
         return try all.map { try $0.get() }
     }
 
-    /// Drops the `tasks` and `tags` tables in one transaction; `checklist_edits` stays.
-    public func dropTaskTables() throws {
+    /// Drops the `tasks` and `tags` tables in one transaction unless another connection committed since `dataVersion()` returned `version`; `checklist_edits` stays.
+    public func dropTaskTables(unchangedSince version: Int) throws {
         try exec("BEGIN IMMEDIATE")
         do {
+            if try dataVersion() != version { throw SlackStoreError(message: "The tasks database changed during the migration") }
             try exec("DROP TABLE IF EXISTS tasks")
             try exec("DROP TABLE IF EXISTS tags")
             try exec("COMMIT")

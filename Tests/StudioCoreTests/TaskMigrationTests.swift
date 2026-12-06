@@ -224,6 +224,22 @@ private final class Fixture {
         #expect(fx.taskRows == 4)
     }
 
+    @Test func concurrentWriteBeforeDropKeepsTables() throws {
+        let fx = try Fixture()
+        fx.seed()
+        let outcome = TaskMigration.run(dbPath: fx.dbPath, vaults: fx.vaults, targetID: fx.vault.id.uuidString, today: today) {
+            fx.exec("""
+            INSERT INTO tasks (tag, channel_id, thread_ts, permalink, tagged, status, number)
+            VALUES ('saved', 'C06', '1733480006.000600', 'https://x.slack.com/archives/C06/p1733480006000600', '2026-12-06', '', 20)
+            """)
+        }
+        guard case .skipped(let reason) = outcome else { Issue.record("expected skipped, got \(outcome)"); return }
+        #expect(reason.contains("changed"))
+        #expect(fx.taskRows == 5)
+        #expect(fx.count("SELECT COUNT(*) FROM tags") == 4)
+        #expect(!FileManager.default.fileExists(atPath: fx.tasksURL.path))
+    }
+
     @Test func secondRunIsNothingToDo() throws {
         let fx = try Fixture()
         fx.seed()
