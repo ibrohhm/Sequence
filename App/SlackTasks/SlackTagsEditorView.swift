@@ -56,6 +56,7 @@ final class SlackTagsEditorModel: ObservableObject {
 
     func save() {
         guard let draft, let store else { return }
+        if draft.isNew, let root, LaunchMigration.blocksTagFiles(in: root) { error = LaunchMigration.blockedMessage; return }
         let reactions = draft.reactionsText.split(whereSeparator: { $0 == "," || $0 == " " })
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ": ")).lowercased() }.filter { !$0.isEmpty }
         let id = draft.isNew ? SlackTagRules.slug(for: draft.name, existing: Set(tags.map(\.id))) : draft.id

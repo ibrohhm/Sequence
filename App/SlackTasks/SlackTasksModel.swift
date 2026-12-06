@@ -10,6 +10,13 @@ enum LaunchMigration {
     static let outcome = Task.detached(priority: .userInitiated) {
         TaskMigration.run(dbPath: SlackTaskStore.defaultPath(), vaults: VaultList.load(from: VaultList.defaultFile()), targetID: targetID, today: Date())
     }
+
+    static let blockedMessage = "Your Slack tasks have not moved into this vault yet, so no tag files can be created here. Sequence retries the move at the next launch."
+
+    /// Whether `root` is the target vault and the database still holds tasks to move into it.
+    static func blocksTagFiles(in root: URL) -> Bool {
+        TaskMigration.blocksTagFiles(in: root, dbPath: SlackTaskStore.defaultPath(), vaults: VaultList.load(from: VaultList.defaultFile()), targetID: targetID)
+    }
 }
 
 /// Loads the open vault's tag files for the Tasks page and the list pages, and keeps them fresh while the board is open.
@@ -38,6 +45,10 @@ final class SlackTasksModel: ObservableObject {
     @Published private(set) var hasVault = false
     /// Whether the open vault's tags have been read since it was opened.
     @Published private(set) var tagsLoaded = false
+    /// The open vault has no tag files and is waiting for the launch migration, so none may be created yet.
+    @Published private(set) var awaitingMigration = false
+    /// Why this launch's migration was skipped, if it was.
+    @Published private(set) var migrationSkipped: String?
     /// Set once the launch migration has finished; nothing loads before.
     private var ready = false
     /// Loads every tag's cards regardless of page (Home).
@@ -87,6 +98,7 @@ final class SlackTasksModel: ObservableObject {
             ready = true
             reload()
             if case .skipped(let reason) = outcome {
+                migrationSkipped = reason
                 showingError = false
                 notice = "Slack tasks were not moved to the vault: \(reason)"
             }
@@ -120,7 +132,10 @@ final class SlackTasksModel: ObservableObject {
     }
 
     /// Writes the built-in Queue and Saved tag files into the open vault.
-    func createBuiltins() { write { try $0.createBuiltins() } }
+    func createBuiltins() {
+        if let root, LaunchMigration.blocksTagFiles(in: root) { return say(LaunchMigration.blockedMessage, seconds: 12) }
+        write { try $0.createBuiltins() }
+    }
 
     func select(page: String) {
         guard page != selectedPage else { return }
@@ -261,6 +276,7 @@ final class SlackTasksModel: ObservableObject {
                 UserDefaults.standard.set(Self.tasksPage, forKey: "slackTagSelected")
             }
             tags = loaded
+            awaitingMigration = loaded.isEmpty && root.map(LaunchMigration.blocksTagFiles) == true
             tasks = allTags
                 ? try store.tasks(tags: loaded.map(\.id), includeArchived: true)
                 : isTasksPage

@@ -87,6 +87,19 @@ public enum TaskMigration {
         return .migrated(tasks: tasks.count, tags: files.count)
     }
 
+    /// Whether `root` is the target vault while the database still holds rows to move (or rows it cannot read); a tag file written there first would block the move.
+    public static func blocksTagFiles(in root: URL, dbPath: String, vaults: VaultList, targetID: String) -> Bool {
+        guard let vault = vaults.vaults.first(where: { $0.id.uuidString.caseInsensitiveCompare(targetID) == .orderedSame }),
+              vault.url.standardizedFileURL.path == root.standardizedFileURL.path,
+              FileManager.default.fileExists(atPath: dbPath) else { return false }
+        do {
+            let store = try SlackTaskStore(path: dbPath)
+            return try !store.legacyTags().isEmpty || !store.legacyTasks().isEmpty
+        } catch {
+            return true
+        }
+    }
+
     /// Gives each task without a number the next one after the highest, oldest tagged first.
     static func numbered(_ tasks: [SlackTask]) -> [SlackTask] {
         var result = tasks

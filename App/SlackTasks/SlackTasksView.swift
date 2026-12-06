@@ -22,6 +22,9 @@ struct SlackTasksView: View {
             if let notice = board.notice { noticeBanner(notice) }
             if !board.hasVault {
                 noTasksState(title: "Open a vault to see its tasks.", create: false)
+            } else if board.tagsLoaded && board.tags.isEmpty && board.awaitingMigration {
+                noTasksState(title: "Your Slack tasks have not moved into this vault yet.", create: false,
+                             detail: board.migrationSkipped.map { "The move was skipped: \($0). Sequence retries at the next launch." })
             } else if board.tagsLoaded && board.tags.isEmpty {
                 noTasksState(title: "This vault has no tasks yet.", create: true)
             } else {
@@ -386,11 +389,15 @@ struct SlackTasksView: View {
         return !ids.isEmpty
     }
 
-    private func noTasksState(title: String, create: Bool) -> some View {
+    private func noTasksState(title: String, create: Bool, detail: String? = nil) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "checklist").font(.system(size: 15)).foregroundStyle(model.theme.segmentText)
                 .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 10).fill(model.theme.chipFill))
             Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+            if let detail {
+                Text(detail).font(.system(size: 13)).foregroundStyle(model.theme.strongText).multilineTextAlignment(.center)
+                    .frame(maxWidth: 420).textSelection(.enabled)
+            }
             if create {
                 Text("Tasks live in this vault's tasks/ folder, one file per tag.")
                     .font(.system(size: 13)).foregroundStyle(model.theme.strongText)

@@ -265,6 +265,35 @@ private final class Fixture {
         #expect(!FileManager.default.fileExists(atPath: fx.dbPath + ".bak-2026-12-06"))
     }
 
+    @Test func targetVaultBlocksTagFilesWhileRowsWait() throws {
+        let fx = try Fixture()
+        fx.seed()
+        let id = fx.vault.id.uuidString
+        #expect(TaskMigration.blocksTagFiles(in: fx.vaultURL, dbPath: fx.dbPath, vaults: fx.vaults, targetID: id))
+        let other = fx.root.appendingPathComponent("other", isDirectory: true)
+        #expect(!TaskMigration.blocksTagFiles(in: other, dbPath: fx.dbPath, vaults: fx.vaults, targetID: id))
+        #expect(fx.run(today: today) == .migrated(tasks: 4, tags: 4))
+        #expect(!TaskMigration.blocksTagFiles(in: fx.vaultURL, dbPath: fx.dbPath, vaults: fx.vaults, targetID: id))
+    }
+
+    @Test func targetVaultIsFreeWithoutRowsToMove() throws {
+        let fx = try Fixture()
+        let id = fx.vault.id.uuidString
+        fx.exec("DELETE FROM tags")
+        #expect(!TaskMigration.blocksTagFiles(in: fx.vaultURL, dbPath: fx.dbPath, vaults: fx.vaults, targetID: id))
+        try FileManager.default.removeItem(atPath: fx.dbPath)
+        _ = try SlackTaskStore(path: fx.dbPath)
+        #expect(!TaskMigration.blocksTagFiles(in: fx.vaultURL, dbPath: fx.dbPath, vaults: fx.vaults, targetID: id))
+        try FileManager.default.removeItem(atPath: fx.dbPath)
+        #expect(!TaskMigration.blocksTagFiles(in: fx.vaultURL, dbPath: fx.dbPath, vaults: fx.vaults, targetID: id))
+    }
+
+    @Test func unreadableRowsStillBlockTheTargetVault() throws {
+        let fx = try Fixture()
+        fx.exec("UPDATE tags SET reactions = 'not json' WHERE id = 'todo'")
+        #expect(TaskMigration.blocksTagFiles(in: fx.vaultURL, dbPath: fx.dbPath, vaults: fx.vaults, targetID: fx.vault.id.uuidString))
+    }
+
     @Test func backupFileExists() throws {
         let fx = try Fixture()
         fx.seed()

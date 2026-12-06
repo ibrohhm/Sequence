@@ -450,7 +450,9 @@ private struct SlackStep: View {
 
     /// Creates the ticked starter tags (when finishing) and leaves onboarding for Home.
     private func finish(createTags: Bool) {
-        if createTags, let root = model.rootFolder {
+        if createTags, let root = model.rootFolder, LaunchMigration.blocksTagFiles(in: root) {
+            model.notice = LaunchMigration.blockedMessage
+        } else if createTags, let root = model.rootFolder {
             let store = VaultTaskStore(root: root)
             do { try store.createBuiltins() } catch { model.notice = "Could not create the built-in tags: \(error.localizedDescription)" }
             let existing = (try? store.tags()) ?? []
