@@ -18,11 +18,12 @@ Personal Mac app (SwiftUI, no Xcode) to browse, view and edit PlantUML and markd
   - `checklists.md`: checklist file format, parser and edit ops (`Checklist`), Checklists page
   - `mcp.md`: stdio MCP server in `mcp/` (vault topics, Slack tasks, flows tools)
 - `Tests/StudioCoreTests`: Swift Testing suites.
+- `Tests/js`: `node --test` suites for preview page helpers in `App/Resources` (e.g. `outline.js`).
 - `docs/superpowers/`: design spec and plan.
 
 ## Commands
 
-- `./test.sh`: run tests. Only Command Line Tools are installed (macOS too old for Xcode), so tests use Swift Testing with CLT framework flags. Do not use `swift test` directly or XCTest.
+- `./test.sh`: run tests: first the JS tests in `Tests/js` (`node --test`, needs Node), then the Swift suites. Only Command Line Tools are installed (macOS too old for Xcode), so tests use Swift Testing with CLT framework flags. Do not use `swift test` directly or XCTest.
 - `./build-app.sh`: build `build/Sequence.app` (also builds `mcp/` and bundles it with the sync skill in `Contents/Resources/mcp`; needs npm and Node 22.5+). Quit the running app (⌘Q) first, or reopening shows the old build.
 - After every app change: quit the running app (`osascript -e 'quit app "Sequence"'`, wait until it exits), run `./build-app.sh`, then `open build/Sequence.app`.
 - Run `./test.sh` before every commit.
