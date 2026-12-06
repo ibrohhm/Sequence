@@ -67,8 +67,8 @@ enum Theme: String {
     var outlineText: Color { self == .dark ? Color(nsColor: NSColor(hex: 0xC4C4CC)) : Color(nsColor: NSColor(hex: 0x3F3F46)) }
 
     static let cssVariables = """
-    :root, :root[data-theme="light"] { color-scheme: light; --fg:#2e2e33; --bg:#fff; --muted:#65656e; --line:#e4e4e8; --code:#fafafb; --link:#2b78a0; --diagram-bg:#fff; --canvas:#f7f7f9; }
-    :root[data-theme="dark"] { color-scheme: dark; --fg:#d4d4da; --bg:#19191c; --muted:#91919a; --line:#26262b; --code:#161619; --link:#7fb4ca; --diagram-bg:#fff; --canvas:#1b1b1f; }
+    :root, :root[data-theme="light"] { color-scheme: light; --fg:#2e2e33; --bg:#fff; --muted:#65656e; --line:#e4e4e8; --code:#fafafb; --link:#2b78a0; --accent:#e2702a; --diagram-bg:#fff; --canvas:#f7f7f9; }
+    :root[data-theme="dark"] { color-scheme: dark; --fg:#d4d4da; --bg:#19191c; --muted:#91919a; --line:#26262b; --code:#161619; --link:#7fb4ca; --accent:#f0904a; --diagram-bg:#fff; --canvas:#1b1b1f; }
     """
 }
 

@@ -45,6 +45,7 @@ window.renderDoc = function (doc) {
     html = html.split('<p>' + token + '</p>').join(box).split(token).join(box);
   });
   document.getElementById('c').innerHTML = html;
+  buildToc();
   if (expanded >= 0) expand(expanded);
 };
 window.prepareForPrint = async function (pageHeight) {
@@ -66,3 +67,55 @@ window.prepareForPrint = async function (pageHeight) {
     }
   });
 };
+const root = document.documentElement;
+const toc = document.createElement('nav'), tocShow = document.createElement('button');
+toc.id = 'toc';
+toc.innerHTML = '<div class="toc-head"><span>Table of contents</span><button id="tochide" title="Hide outline">Hide ⇥</button></div><div class="toc-list"></div>';
+tocShow.id = 'tocshow';
+tocShow.textContent = 'Table of contents';
+document.body.append(toc, tocShow);
+let heads = [], entries = [], links = [], tocQueued = false;
+function buildToc() {
+  heads = [...document.querySelectorAll('#c h1, #c h2, #c h3')];
+  entries = Outline.build(heads.map(h => ({ level: +h.tagName[1], text: h.textContent.trim() })));
+  const list = toc.querySelector('.toc-list');
+  list.replaceChildren();
+  links = entries.map((e, i) => {
+    heads[i].id = e.id;
+    const a = document.createElement('a');
+    a.href = '#' + e.id;
+    a.className = 'l' + e.level;
+    a.textContent = e.text;
+    a.dataset.i = i;
+    list.append(a);
+    return a;
+  });
+  root.classList.toggle('has-toc', entries.length >= 2);
+  updateToc();
+}
+function updateToc() {
+  tocQueued = false;
+  if (!links.length) return;
+  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  const active = atEnd && scrollY > 0 ? heads.length - 1 : Outline.activeIndex(heads.map(h => h.getBoundingClientRect().top), 80);
+  const shown = Outline.visible(entries, active);
+  links.forEach((a, i) => { a.classList.toggle('active', i === active); a.hidden = !shown[i]; });
+  const a = links[active];
+  if (!a) return;
+  if (a.offsetTop < toc.scrollTop + 40) toc.scrollTop = a.offsetTop - 40;
+  else if (a.offsetTop + a.offsetHeight > toc.scrollTop + toc.clientHeight) toc.scrollTop = a.offsetTop + a.offsetHeight - toc.clientHeight + 8;
+}
+function queueToc() { if (!tocQueued) { tocQueued = true; requestAnimationFrame(updateToc); } }
+function setOutline(on) {
+  root.dataset.outline = on ? 'on' : 'off';
+  window.webkit?.messageHandlers?.outline?.postMessage(on);
+  queueToc();
+}
+addEventListener('scroll', queueToc, { passive: true });
+addEventListener('resize', queueToc);
+toc.addEventListener('click', e => {
+  const a = e.target.closest('a');
+  if (a) { e.preventDefault(); heads[+a.dataset.i].scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (e.target.closest('#tochide')) setOutline(false);
+});
+tocShow.addEventListener('click', () => setOutline(true));
