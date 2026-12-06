@@ -42,6 +42,7 @@ extension AppModel {
         newItem = nil
         expansion = FolderExpansion(states: savedExpansion[url.standardizedFileURL.path] ?? [:])
         recent = RecentFiles(paths: savedRecent[url.standardizedFileURL.path] ?? [])
+        bookmarks = Bookmarks(paths: savedBookmarks[url.standardizedFileURL.path] ?? [])
         defaults.set(url.path, forKey: "rootFolder")
         updateVaults { $0.add(folder: url) }
         store.activePath = url.standardizedFileURL.path
@@ -77,6 +78,22 @@ extension AppModel {
         var all = savedRecent
         all[root] = recent.paths
         defaults.set(all, forKey: "recentFiles")
+    }
+
+    private var savedBookmarks: [String: [String]] {
+        defaults.dictionary(forKey: "bookmarks") as? [String: [String]] ?? [:]
+    }
+
+    func toggleBookmark(_ file: URL) {
+        bookmarks.toggle(file.standardizedFileURL.path)
+        saveBookmarks()
+    }
+
+    func saveBookmarks() {
+        guard let root = rootFolder?.standardizedFileURL.path else { return }
+        var all = savedBookmarks
+        all[root] = bookmarks.paths
+        defaults.set(all, forKey: "bookmarks")
     }
 
     func isExpanded(_ folder: URL, default fallback: Bool) -> Bool {

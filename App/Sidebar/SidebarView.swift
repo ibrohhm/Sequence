@@ -97,12 +97,31 @@ struct SidebarView: View {
         .padding(.horizontal, 10).padding(.bottom, 14)
     }
 
-    private var recentFiles: [URL] {
+    private var treePaths: Set<String> {
         func paths(_ nodes: [FileNode]) -> [String] {
             nodes.flatMap { $0.isDirectory ? paths($0.children ?? []) : [$0.id.standardizedFileURL.path] }
         }
-        return model.recent.shown(excluding: model.selection?.standardizedFileURL.path, among: Set(paths(model.tree)), limit: 3)
+        return Set(paths(model.tree))
+    }
+
+    private var bookmarkedFiles: [URL] {
+        model.bookmarks.shown(among: treePaths).map { URL(fileURLWithPath: $0) }
+    }
+
+    private var recentFiles: [URL] {
+        let unmarked = treePaths.filter { !model.bookmarks.contains($0) }
+        return model.recent.shown(excluding: model.selection?.standardizedFileURL.path, among: unmarked, limit: 3)
             .map { URL(fileURLWithPath: $0) }
+    }
+
+    @ViewBuilder private func fileSection(_ title: String, _ urls: [URL]) -> some View {
+        if !urls.isEmpty {
+            sectionLabel(title)
+            ForEach(urls, id: \.self) { url in
+                TreeRow(node: FileNode(id: url, name: url.lastPathComponent, isDirectory: false), depth: 0) { menu(for: $0) }
+            }
+            Color.clear.frame(height: 14)
+        }
     }
 
     private func sectionLabel(_ text: String) -> some View {
@@ -113,14 +132,8 @@ struct SidebarView: View {
     @ViewBuilder private var list: some View {
         VStack(alignment: .leading, spacing: 2) {
             if model.query.isEmpty {
-                let recents = recentFiles
-                if !recents.isEmpty {
-                    sectionLabel("Recent")
-                    ForEach(recents, id: \.self) { url in
-                        TreeRow(node: FileNode(id: url, name: url.lastPathComponent, isDirectory: false), depth: 0) { menu(for: $0) }
-                    }
-                    Color.clear.frame(height: 14)
-                }
+                fileSection("Bookmarks", bookmarkedFiles)
+                fileSection("Recent", recentFiles)
                 sectionLabel("Files")
                 if let item = model.newItem, item.parent.standardizedFileURL.path == model.rootFolder?.standardizedFileURL.path {
                     DraftRow(kind: item.kind)
@@ -146,6 +159,9 @@ struct SidebarView: View {
         if node.isDirectory {
             Button("New File…") { model.beginNew(.file, in: node.id) }
             Button("New Folder…") { model.beginNew(.folder, in: node.id) }
+        }
+        if !node.isDirectory {
+            Button(model.bookmarks.contains(node.id.standardizedFileURL.path) ? "Remove Bookmark" : "Add Bookmark") { model.toggleBookmark(node.id) }
         }
         Button("Copy Name") { copy(node.name) }
         Button("Copy Path") { copy(node.id.path) }

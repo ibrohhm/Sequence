@@ -48,6 +48,7 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var newItem: NewItem?
     @Published var expansion = FolderExpansion()
     @Published var recent = RecentFiles()
+    @Published var bookmarks = Bookmarks()
     @Published var renderMillis: Int?
     @Published var findQuery = ""
     @Published private(set) var findFocusTick = 0

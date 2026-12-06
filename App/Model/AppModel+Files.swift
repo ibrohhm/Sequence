@@ -62,6 +62,8 @@ extension AppModel {
     func rename(_ url: URL, to name: String) {
         perform {
             let renamed = try LibraryOperations.rename(url, to: name)
+            bookmarks.remap(from: url.standardizedFileURL.path, to: renamed.standardizedFileURL.path)
+            saveBookmarks()
             rescan()
             if session?.url == url {
                 session?.relocate(to: renamed)
@@ -79,6 +81,8 @@ extension AppModel {
                 let moved = try LibraryOperations.move(url, into: folder)
                 guard moved != url else { return }
                 expansion.remap(from: url.standardizedFileURL.path, to: moved.standardizedFileURL.path)
+                bookmarks.remap(from: url.standardizedFileURL.path, to: moved.standardizedFileURL.path)
+                saveBookmarks()
                 if let open = session?.url, let new = LibraryOperations.relocated(open, from: url, to: moved) {
                     session?.relocate(to: new)
                     selection = new
@@ -93,6 +97,8 @@ extension AppModel {
     func delete(_ url: URL) {
         perform {
             try LibraryOperations.delete(url)
+            bookmarks.remove(under: url.standardizedFileURL.path)
+            saveBookmarks()
             if session?.url.path.hasPrefix(url.path) == true { session = nil; selection = nil }
             rescan()
         }
