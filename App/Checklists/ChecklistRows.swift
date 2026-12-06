@@ -104,6 +104,7 @@ struct ChecklistItemRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { if !readOnly { onRename() } }
         .onTapGesture(perform: onSelect)
+        .padding(.leading, CGFloat(item.depth) * 25)
     }
 }
 
@@ -205,8 +206,8 @@ struct ChecklistAddRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Text("+").font(.system(size: 13)).frame(width: 15)
-                Text(title).font(.system(size: 13))
+                Text("+").font(.system(size: 12)).frame(width: 15)
+                Text(title).font(.system(size: 12))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(hovering ? model.theme.segmentText : model.theme.subtitleText)

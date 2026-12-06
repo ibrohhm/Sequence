@@ -5,6 +5,10 @@ public struct ChecklistItem: Equatable, Sendable {
     public var text: String
     public var checked: Bool
     public var line: Int
+    /// Nesting level under earlier items of its section: 0 top level, 1 a sub-item, and so on.
+    public var depth = 0
+    /// Leading whitespace width (tab = 4).
+    var indent = 0
 }
 
 /// A `##` group of items; `title` is nil for the implicit group above the first `##`.
@@ -65,11 +69,18 @@ public struct Checklist: Equatable, Sendable {
     public static func parse(_ text: String, fileStem: String) -> Checklist {
         var title: String?
         var sections: [ChecklistSection] = [ChecklistSection(title: nil, line: nil, items: [])]
+        var parents: [Int] = []
         for (index, kind) in classify(splitLines(text)).kinds.enumerated() {
             switch kind {
-            case .section(let name): sections.append(ChecklistSection(title: name, line: index, items: []))
+            case .section(let name):
+                sections.append(ChecklistSection(title: name, line: index, items: []))
+                parents = []
             case .title(let name): if title == nil { title = name }
-            case .item(let item): sections[sections.count - 1].items.append(item)
+            case .item(var item):
+                while let last = parents.last, last >= item.indent { parents.removeLast() }
+                item.depth = parents.count
+                parents.append(item.indent)
+                sections[sections.count - 1].items.append(item)
             case .plain: break
             }
         }
@@ -90,6 +101,7 @@ public struct Checklist: Equatable, Sendable {
         guard rest.count >= 6, rest.first == "-" || rest.first == "*" else { return nil }
         let chars = Array(rest.prefix(6))
         guard chars[1] == " ", chars[2] == "[", chars[4] == "]", chars[5] == " ", " xX".contains(chars[3]) else { return nil }
-        return ChecklistItem(text: String(rest.dropFirst(6)), checked: chars[3] != " ", line: index)
+        let indent = line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+        return ChecklistItem(text: String(rest.dropFirst(6)), checked: chars[3] != " ", line: index, indent: indent)
     }
 }

@@ -11,8 +11,6 @@ struct ChecklistDetailView: View {
     let marks: ChecklistMarks?
     /// Folded section titles (`""` = implicit group).
     @State private var folded: Set<String> = []
-    /// Sections whose checked items are shown.
-    @State private var doneShown: Set<String> = []
     /// Line of the item the keyboard acts on.
     @State private var cursor: Int?
     @State private var editing: Editing?
@@ -41,14 +39,10 @@ struct ChecklistDetailView: View {
 
     private struct Spot { let section: Int; let item: Int }
 
-    /// Items in screen order: open items, then checked ones when their done row is open; folded sections skipped.
+    /// Items in file order; folded sections skipped.
     private var visible: [Spot] {
         checklist.sections.enumerated().flatMap { s, section -> [Spot] in
-            let key = section.title ?? ""
-            guard !folded.contains(key) else { return [] }
-            let open = section.items.indices.filter { !section.items[$0].checked }
-            let done = doneShown.contains(key) ? section.items.indices.filter { section.items[$0].checked } : []
-            return (open + done).map { Spot(section: s, item: $0) }
+            folded.contains(section.title ?? "") ? [] : section.items.indices.map { Spot(section: s, item: $0) }
         }
     }
 
@@ -177,19 +171,17 @@ struct ChecklistDetailView: View {
             if editing == .section(title) { editRow() } else { sectionHeader(title, section: section, key: key) }
         }
         if !folded.contains(key) {
-            ForEach(section.items.indices.filter { !section.items[$0].checked }, id: \.self) { i in
+            sectionBody(section).padding(.leading, section.title == nil ? 0 : sectionIndent)
+        }
+    }
+
+    /// Items line up under the section name, not under its chevron.
+    private let sectionIndent: CGFloat = 16
+
+    @ViewBuilder private func sectionBody(_ section: ChecklistSection) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(section.items.indices, id: \.self) { i in
                 itemRow(section, index: i)
-            }
-            if section.done > 0 {
-                doneRow(section.done, byClaude: marks?.claudeChecks[key] ?? 0, shown: doneShown.contains(key)) {
-                    if doneShown.contains(key) { doneShown.remove(key) } else { doneShown.insert(key) }
-                    listFocused = true
-                }
-                if doneShown.contains(key) {
-                    ForEach(section.items.indices.filter { section.items[$0].checked }, id: \.self) { i in
-                        itemRow(section, index: i)
-                    }
-                }
             }
             if editing == .draft(section: section.title, after: nil) { editRow() } else if !readOnly {
                 ChecklistAddRow(title: "Add item") { start(.draft(section: section.title, after: nil)) }
@@ -204,8 +196,8 @@ struct ChecklistDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: folded.contains(key) ? "chevron.right" : "chevron.down")
                         .font(.system(size: 9, weight: .semibold)).foregroundStyle(model.theme.subtitleText).frame(width: 10)
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(model.theme.strongText).lineLimit(1)
-                    Text("\(section.done)/\(section.total)").font(.system(size: 11, weight: .medium)).foregroundStyle(model.theme.subtitleText)
+                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected).lineLimit(1)
+                    Text("\(section.done)/\(section.total)").font(.system(size: 12, weight: .medium)).foregroundStyle(model.theme.subtitleText)
                     if folded.contains(key), let new = marks?.newPerSection[key], new > 0 { ChecklistMarkChip(text: "\(new) new", new: true) }
                 }
                 .contentShape(Rectangle())
@@ -222,21 +214,7 @@ struct ChecklistDetailView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 4)
-    }
-
-    private func doneRow(_ count: Int, byClaude: Int, shown: Bool, toggle: @escaping () -> Void) -> some View {
-        Button(action: toggle) {
-            HStack(spacing: 8) {
-                Text("✓").font(.system(size: 11, weight: .bold)).foregroundStyle(model.theme.segmentText).frame(width: 15)
-                Text("\(count) done  ·  \(shown ? "hide" : "show")").font(.system(size: 13)).foregroundStyle(model.theme.subtitleText)
-                if byClaude > 0 { ChecklistMarkChip(text: "\(byClaude) by Claude", new: false) }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 6).padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 4).padding(.top, 18).padding(.bottom, 2)
     }
 
     @ViewBuilder private func itemRow(_ section: ChecklistSection, index: Int) -> some View {

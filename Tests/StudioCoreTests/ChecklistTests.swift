@@ -31,6 +31,20 @@ struct ChecklistTests {
         }
     }
 
+    // Sub-items must show under their parent, whatever indent width the file uses.
+    @Test func nestedItemsGetDepth() throws {
+        let text = try String(contentsOf: Self.folder.appendingPathComponent("indented-and-star.md"), encoding: .utf8)
+        #expect(Checklist.parse(text, fileStem: "x").sections[0].items.map(\.depth) == [0, 1, 2, 0])
+        let four = "## s\n- [ ] a\n    - [ ] b\n        - [ ] c\n    - [ ] d\n\t- [ ] tab\n- [ ] e\n"
+        #expect(Checklist.parse(four, fileStem: "x").sections[0].items.map(\.depth) == [0, 1, 2, 1, 1, 0])
+    }
+
+    // An indented first item has no parent to sit under.
+    @Test func indentedFirstItemIsTopLevel() {
+        let text = "## s\n  - [ ] a\n  - [ ] b\n## t\n    - [ ] c\n"
+        #expect(Checklist.parse(text, fileStem: "x").sections.map { $0.items.map(\.depth) } == [[0, 0], [0]])
+    }
+
     @Test func isChecklistOnFixtures() throws {
         for (stem, want) in [("basic", true), ("crlf", true), ("not-checklist", false)] {
             let text = try String(contentsOf: Self.folder.appendingPathComponent(stem + ".md"), encoding: .utf8)
