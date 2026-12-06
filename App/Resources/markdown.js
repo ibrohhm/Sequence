@@ -70,12 +70,10 @@ window.prepareForPrint = async function (pageHeight) {
   });
 };
 const root = document.documentElement;
-const toc = document.createElement('nav'), tocShow = document.createElement('button');
+const toc = document.createElement('nav');
 toc.id = 'toc';
-toc.innerHTML = '<div class="toc-head"><span>Table of contents</span><button id="tochide" title="Hide outline">Hide ⇥</button></div><div class="toc-list"></div>';
-tocShow.id = 'tocshow';
-tocShow.textContent = 'Table of contents';
-document.body.append(toc, tocShow);
+toc.innerHTML = '<div class="toc-head">Table of contents</div><div class="toc-list"></div>';
+document.body.append(toc);
 let heads = [], entries = [], links = [], tocQueued = false;
 function buildToc() {
   heads = [...document.querySelectorAll('#c h1, #c h2, #c h3')];
@@ -108,19 +106,16 @@ function updateToc() {
   else if (a.offsetTop + a.offsetHeight > toc.scrollTop + toc.clientHeight) toc.scrollTop = a.offsetTop + a.offsetHeight - toc.clientHeight + 8;
 }
 function queueToc() { if (!tocQueued) { tocQueued = true; requestAnimationFrame(updateToc); } }
-function setOutline(on) {
+window.setOutline = function (on) {
   root.dataset.outline = on ? 'on' : 'off';
-  window.webkit?.messageHandlers?.outline?.postMessage(on);
   queueToc();
-}
+};
 addEventListener('scroll', queueToc, { passive: true });
 addEventListener('resize', queueToc);
 toc.addEventListener('click', e => {
   const a = e.target.closest('a');
   if (a) { e.preventDefault(); heads[+a.dataset.i].scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  else if (e.target.closest('#tochide')) setOutline(false);
 });
-tocShow.addEventListener('click', () => setOutline(true));
 function decorateCode() {
   document.querySelectorAll('#c pre:not(.error)').forEach(pre => {
     const code = pre.querySelector('code');

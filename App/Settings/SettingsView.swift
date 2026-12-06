@@ -66,6 +66,7 @@ private struct GeneralSettings: View {
     @AppStorage("showClaudeFiles") private var showClaudeFiles = false
     @AppStorage("appIcon") private var appIcon = AppIconStyle.standard.rawValue
     @AppStorage("diagramStyle") private var diagramStyle = DiagramStyle.standard.rawValue
+    @AppStorage(MarkdownView.outlineKey) private var showOutline = true
     private var theme: Theme { Theme(rawValue: rawTheme) ?? .light }
 
     var body: some View {
@@ -89,6 +90,11 @@ private struct GeneralSettings: View {
                 SettingsRow(title: "Show folder icons") { toggle($showFolderIcons) }
                 SettingsRow(title: "Show file icons") { toggle($showFileIcons) }
                 SettingsRow(title: "Show CLAUDE.md files") { toggle($showClaudeFiles) }
+            }
+            SettingsGroup(title: "Markdown") {
+                SettingsRow(title: "Show table of contents", detail: "The section list on the right of the markdown preview, in windows at least 900pt wide.") {
+                    toggle($showOutline)
+                }
             }
             SettingsGroup(title: "AI editor") {
                 SettingsRow(title: "Show AI editor",

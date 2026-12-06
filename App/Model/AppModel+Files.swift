@@ -51,16 +51,6 @@ extension AppModel {
         }
     }
 
-    func toggleSearch() {
-        closePlayground()
-        showTasks = false
-        showFlows = false
-        showChecklists = false
-        showSidebar = true
-        searching.toggle()
-        query = ""
-    }
-
     func createFile(named name: String, in folder: URL?) {
         guard let target = folder ?? rootFolder else { notice = "Open a folder first."; return }
         perform { let url = try LibraryOperations.createFile(named: name, in: target); rescan(); select(url) }

@@ -17,6 +17,7 @@ struct MarkdownView: NSViewRepresentable {
     let preview: MarkdownPreview?
     let baseDirectory: URL
     let theme: Theme
+    var outline = true
     let finds: PassthroughSubject<FindRequest, Never>
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -28,7 +29,6 @@ struct MarkdownView: NSViewRepresentable {
         }
         view.listen(to: finds)
         view.navigationDelegate = context.coordinator
-        view.configuration.userContentController.add(context.coordinator, name: "outline")
         view.configuration.userContentController.add(context.coordinator, name: "copyText")
         view.setValue(false, forKey: "drawsBackground")
         context.coordinator.webView = view
@@ -39,6 +39,7 @@ struct MarkdownView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.apply(theme)
+        context.coordinator.apply(outline: outline)
         guard let preview, let data = try? JSONEncoder().encode(preview), let json = String(data: data, encoding: .utf8) else { return }
         context.coordinator.show(json)
     }
@@ -81,6 +82,15 @@ struct MarkdownView: NSViewRepresentable {
             webView?.evaluateJavaScript("document.documentElement.dataset.theme='\(newTheme.rawValue)'")
         }
 
+        private var outline: Bool?
+
+        /// Shows or hides the table of contents to match the Settings toggle.
+        func apply(outline shown: Bool) {
+            outline = shown
+            guard loaded else { return }
+            webView?.evaluateJavaScript("window.setOutline(\(shown))")
+        }
+
         func show(_ json: String) {
             latest = json
             guard loaded else { return }
@@ -90,12 +100,12 @@ struct MarkdownView: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             loaded = true
             apply(theme)
+            if let outline { apply(outline: outline) }
             if let latest { webView.evaluateJavaScript("window.renderDoc(\(latest))") }
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             switch (message.name, message.body) {
-            case ("outline", let shown as Bool): UserDefaults.standard.set(shown, forKey: MarkdownView.outlineKey)
             case ("copyText", let text as String):
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)

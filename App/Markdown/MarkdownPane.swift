@@ -4,11 +4,12 @@ import StudioCore
 struct MarkdownPane: View {
     @EnvironmentObject var model: AppModel
     let url: URL
+    @AppStorage(MarkdownView.outlineKey) private var outline = true
 
     var body: some View {
         VStack(spacing: 0) {
             if let info = model.slackNoteInfo, info.url == url { SlackNoteBar(info: info) }
-            MarkdownView(preview: model.markdownPreview, baseDirectory: url.deletingLastPathComponent(), theme: model.theme, finds: model.findRequests)
+            MarkdownView(preview: model.markdownPreview, baseDirectory: url.deletingLastPathComponent(), theme: model.theme, outline: outline, finds: model.findRequests)
         }
     }
 }
