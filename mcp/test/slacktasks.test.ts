@@ -428,3 +428,26 @@ test("a vault without a tasks folder has no tags", async () => {
   await mkdir(join(root, "tasks"));
   assert.equal(await getSlackTask(root, 1), undefined);
 });
+
+const thread = (n: number) => ({ ...BASE, message_ts: `1794540000.00000${n}`, permalink: `https://amartha.slack.com/archives/C07R08WFC81/p179454000000000${n}` });
+
+test("concurrent creates in one tag file keep every card and number them apart", async () => {
+  const root = await fresh();
+  const results = await Promise.all([1, 2, 3, 4].map((n) => upsertSlackTask(root, thread(n), NOW)));
+  assert.equal((await rows(root)).length, 4);
+  assert.deepEqual(results.map((r) => r.number).sort(), [1, 2, 3, 4]);
+});
+
+test("concurrent creates in different tag files get distinct numbers", async () => {
+  const root = await fresh();
+  const results = await Promise.all([upsertSlackTask(root, thread(1), NOW), upsertSlackTask(root, { ...thread(2), tag: "saved" }, NOW), upsertSlackTask(root, thread(3), NOW)]);
+  assert.equal(new Set(results.map((r) => r.number)).size, 3);
+  assert.equal((await rows(root)).length + (await rows(root, "saved")).length, 3);
+});
+
+test("a failed upsert does not block the next one", async () => {
+  const root = await fresh();
+  const [bad, ok] = await Promise.allSettled([upsertSlackTask(root, { ...BASE, replies: -1 }, NOW), upsertSlackTask(root, BASE, NOW)]);
+  assert.equal(bad.status, "rejected");
+  assert.equal(ok.status, "fulfilled");
+});

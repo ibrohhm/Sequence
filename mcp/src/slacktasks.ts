@@ -83,14 +83,25 @@ async function highestNumber(root: string): Promise<number> {
   return highest;
 }
 
+let writes = 0;
+const queues = new Map<string, Promise<unknown>>();
+
 async function save(file: string, text: string): Promise<void> {
-  const temp = `${file}.${process.pid}.tmp`;
+  const temp = `${file}.${process.pid}.${writes++}.tmp`;
   await writeFile(temp, text);
   await rename(temp, file);
 }
 
-/** Creates or updates one thread's task in its tag file under the vault's tasks folder; no git commit. */
-export async function upsertSlackTask(root: string, input: UpsertInput, now: Date = new Date()): Promise<UpsertResult> {
+/** Creates or updates one thread's task in its tag file under the vault's tasks folder; no git commit. Calls on one vault run one at a time. */
+export function upsertSlackTask(root: string, input: UpsertInput, now: Date = new Date()): Promise<UpsertResult> {
+  const run = (queues.get(root) ?? Promise.resolve()).then(() => upsert(root, input, now));
+  const tail = run.catch(() => undefined);
+  queues.set(root, tail);
+  void tail.then(() => { if (queues.get(root) === tail) queues.delete(root); });
+  return run;
+}
+
+async function upsert(root: string, input: UpsertInput, now: Date): Promise<UpsertResult> {
   const link = validate(input);
   const lastReply = lastReplyIso(input.last_reply);
   const threadTs = input.thread_ts !== undefined ? input.thread_ts : (link.searchParams.get("thread_ts") ?? input.message_ts);
