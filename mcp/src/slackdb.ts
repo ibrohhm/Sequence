@@ -2,7 +2,6 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { FLOW_FLOWS_DDL, flattenFlows } from "./flows.ts";
 
 export const SLACK_TAGS_DDL = `CREATE TABLE IF NOT EXISTS tags (
   id TEXT PRIMARY KEY,
@@ -136,8 +135,6 @@ export function openDb(file: string = dbPath()): DatabaseSync {
   db.exec("PRAGMA journal_mode = WAL");
   db.exec(SLACK_TAGS_DDL);
   db.exec(SLACK_TASKS_DDL);
-  flattenFlows(db);
-  db.exec(FLOW_FLOWS_DDL);
   upgrade(db);
   ensureNumbers(db);
   db.exec(CHECKLIST_EDITS_DDL);

@@ -8,7 +8,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { makeVault, vaultsFile } from "./helpers.ts";
 
-const NAMES = ["add_item", "add_section", "create_checklist", "create_project", "create_topic", "delete_flow", "delete_item", "delete_section", "edit_topic", "find_topic", "get_checklist", "get_flow", "get_slack_task", "list_checklists", "list_flows", "list_projects", "list_slack_tags", "list_vaults", "move_item", "move_section", "overwrite_topic", "read_topic", "rename_checklist", "rename_item", "rename_section", "search_content", "set_checked", "upsert_flow", "upsert_slack_task"];
+const NAMES = ["add_item", "add_section", "create_checklist", "create_project", "create_topic", "delete_item", "delete_section", "edit_topic", "find_topic", "get_checklist", "get_slack_task", "list_checklists", "list_projects", "list_slack_tags", "list_vaults", "move_item", "move_section", "overwrite_topic", "read_topic", "rename_checklist", "rename_item", "rename_section", "search_content", "set_checked", "upsert_slack_task"];
 
 async function connect(vaultsPath: string, slackDb?: string): Promise<Client> {
   const client = new Client({ name: "test", version: "0" });

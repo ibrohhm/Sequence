@@ -37,7 +37,6 @@ enum ViewMode: String { case view, edit, editPreview }
     @Published var showTasks = false
     /// The onboarding step this window shows (1–3), or nil; in memory only.
     @Published var onboardingStep: Int?
-    @Published var showFlows = false
     @Published var showChecklists = false {
         didSet { if oldValue && !showChecklists { checklists.leave() } }
     }
@@ -82,8 +81,8 @@ enum ViewMode: String { case view, edit, editPreview }
     let store = VaultStore.shared
     private var vaultSub: AnyCancellable?
     private var defaultsSub: AnyCancellable?
-    private(set) var diagramStyle = DiagramStyle.standard
     private(set) var showClaudeFiles = false
+    private(set) var diagramStyle = DiagramStyle.standard
 
     /// The model of the window the user last focused; the Settings window acts on it.
     static weak var active: AppModel?
@@ -103,15 +102,15 @@ enum ViewMode: String { case view, edit, editPreview }
     init(restoreSession: Bool = true) {
         playgroundKind = defaults.string(forKey: "playgroundKind") == "markdown" ? .markdown : .diagram
         theme = Theme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .light
-        diagramStyle = DiagramStyle(stored: defaults.string(forKey: "diagramStyle"))
         showClaudeFiles = defaults.bool(forKey: "showClaudeFiles")
+        diagramStyle = DiagramStyle(stored: defaults.string(forKey: "diagramStyle"))
         defaultsSub = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).sink { [weak self] _ in
             guard let self else { return }
             if let saved = Theme(rawValue: self.defaults.string(forKey: "theme") ?? ""), saved != self.theme { self.theme = saved }
             let showClaude = self.defaults.bool(forKey: "showClaudeFiles")
+            if showClaude != self.showClaudeFiles { self.showClaudeFiles = showClaude; self.rescan() }
             let style = DiagramStyle(stored: self.defaults.string(forKey: "diagramStyle"))
             if style != self.diagramStyle { self.diagramStyle = style; self.scheduleRender(debounce: false) }
-            if showClaude != self.showClaudeFiles { self.showClaudeFiles = showClaude; self.rescan() }
         }
         vaultSub = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         resolveTools()
@@ -176,7 +175,6 @@ enum ViewMode: String { case view, edit, editPreview }
     func select(_ url: URL?) {
         guard let url, LibraryScanner.extensions.contains(url.pathExtension.lowercased()) else { return }
         showTasks = false
-        showFlows = false
         showChecklists = false
         if inPlayground, session?.isDirty == true { save() }
         if let current = session, current.isDirty, current.url != url {
@@ -237,9 +235,9 @@ enum ViewMode: String { case view, edit, editPreview }
         renderTask?.cancel()
         guard let session else { return }
         if debounce, inPlayground { try? session.save() }
-        let config = styleConfig()
         let source = session.text
         let base = session.url.deletingLastPathComponent()
+        let config = styleConfig()
         if DocumentKind(url: session.url) == .markdown {
             renderMarkdown(source, base: base, config: config, renderer: renderer, debounce: debounce)
             return
@@ -358,24 +356,14 @@ enum ViewMode: String { case view, edit, editPreview }
     /// Shows the Slack tasks board in place of the file detail.
     func openTasks() {
         if inPlayground { closePlayground() }
-        showFlows = false
         showChecklists = false
         showTasks = true
-    }
-
-    /// Shows the Flows page in place of the file detail.
-    func openFlows() {
-        if inPlayground { closePlayground() }
-        showTasks = false
-        showChecklists = false
-        showFlows = true
     }
 
     /// Shows the Checklists page in place of the file detail.
     func openChecklists() {
         if inPlayground { closePlayground() }
         showTasks = false
-        showFlows = false
         showChecklists = true
         checklists.refresh(root: rootFolder, vault: activeVault?.id)
     }

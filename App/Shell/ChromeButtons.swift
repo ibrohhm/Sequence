@@ -101,7 +101,7 @@ struct IconRail: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ChromeIconButton(symbol: "folder", help: "Files (⌘⌃S)", selected: !model.inPlayground && !model.showTasks && !model.showFlows && !model.showChecklists && model.showSidebar, tip: .right) { showFiles() }
+            ChromeIconButton(symbol: "folder", help: "Files (⌘⌃S)", selected: !model.inPlayground && !model.showTasks && !model.showChecklists && model.showSidebar, tip: .right) { showFiles() }
                 .keyboardShortcut("s", modifiers: [.command, .control])
             ChromeIconButton(symbol: "flowchart", help: "PlantUML playground (⌘⇧P)", selected: model.inPlayground && model.playgroundKind == .diagram, tip: .right) {
                 model.openPlayground(kind: .diagram)
@@ -114,9 +114,6 @@ struct IconRail: View {
             }
             ChromeIconButton(symbol: "list.bullet.rectangle", help: "Checklists", selected: model.showChecklists, tip: .right) {
                 model.openChecklists()
-            }
-            ChromeIconButton(symbol: "point.3.connected.trianglepath.dotted", help: "Flows", selected: model.showFlows, tip: .right) {
-                model.openFlows()
             }
             Spacer()
             ChromeIconButton(
@@ -132,9 +129,8 @@ struct IconRail: View {
     }
 
     private func showFiles() {
-        if model.showTasks || model.showFlows || model.showChecklists {
+        if model.showTasks || model.showChecklists {
             model.showTasks = false
-            model.showFlows = false
             model.showChecklists = false
             model.showSidebar = true
         } else if model.inPlayground {

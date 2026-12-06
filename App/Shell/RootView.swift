@@ -24,7 +24,7 @@ struct RootView: View {
                 HStack(spacing: 0) {
                     IconRail().zIndex(1)
                     HStack(spacing: 8) {
-                        if model.showSidebar && !model.inPlayground && !model.showTasks && !model.showFlows && !model.showChecklists {
+                        if model.showSidebar && !model.inPlayground && !model.showTasks && !model.showChecklists {
                             SidebarView().frame(width: sidebarWidth).panel(model.theme, fill: model.theme.sidebarBackground)
                                 .overlay(alignment: .trailing) { SidebarResizer(width: $sidebarWidth).offset(x: 8) }
                         }
@@ -55,7 +55,7 @@ struct RootView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        if model.showTasks { SlackTasksView() } else if model.showFlows { FlowsView() } else if model.showChecklists {
+        if model.showTasks { SlackTasksView() } else if model.showChecklists {
             VStack(spacing: 0) {
                 if let notice = model.notice { banner(notice) }
                 ChecklistsView(list: model.checklists)

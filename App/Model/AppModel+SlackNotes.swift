@@ -14,7 +14,6 @@ extension AppModel {
             if let url = index[key] {
                 if session?.url == url {
                     showTasks = false
-                    showFlows = false
                     showChecklists = false
                 } else {
                     select(url)

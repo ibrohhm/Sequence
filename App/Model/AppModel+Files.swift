@@ -8,7 +8,6 @@ extension AppModel {
         guard let rootFolder else { notice = "Add a vault first."; return }
         closePlayground()
         showTasks = false
-        showFlows = false
         showChecklists = false
         showSidebar = true
         searching = false
@@ -31,7 +30,6 @@ extension AppModel {
     func jumpToFile() {
         closePlayground()
         showTasks = false
-        showFlows = false
         showChecklists = false
         showSidebar = true
         searching = true

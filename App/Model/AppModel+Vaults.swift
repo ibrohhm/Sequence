@@ -48,7 +48,6 @@ extension AppModel {
         session = nil
         selection = nil
         showTasks = false
-        showFlows = false
         showChecklists = false
         rescan()
         watcher?.stop()

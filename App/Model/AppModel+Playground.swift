@@ -11,7 +11,6 @@ extension AppModel {
     /// Opens the scratch editor for `kind` (the last one used by default). Its text is kept between launches.
     func openPlayground(kind: DocumentKind? = nil) {
         showTasks = false
-        showFlows = false
         showChecklists = false
         guard let url = try? Playground.ensureFile(for: kind ?? playgroundKind, in: playgroundDirectory) else {
             notice = "Could not open the playground."
