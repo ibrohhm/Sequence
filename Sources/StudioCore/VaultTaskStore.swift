@@ -4,9 +4,12 @@ import Foundation
 public final class VaultTaskStore {
     private let folder: URL
     private let fm = FileManager.default
+    private let trash: (URL) throws -> Void
 
-    public init(root: URL) {
+    /// A store over `<root>/tasks`; `trash` removes a deleted tag's file.
+    public init(root: URL, trash: @escaping (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
         folder = root.appendingPathComponent("tasks", isDirectory: true)
+        self.trash = trash
     }
 
     /// Whether the vault has a `tasks/` folder.
@@ -39,7 +42,7 @@ public final class VaultTaskStore {
             next.columns = next.kind == .board ? SlackColumns.all : []
             try edit(tag.id, .setTag(next))
         } else {
-            let id = SlackTagRules.slug(for: tag.id, existing: Set(existing.map(\.tag.id)))
+            let id = SlackTagRules.slug(for: tag.id, existing: Set(files().map { $0.deletingPathExtension().lastPathComponent }))
             let position = (existing.map(\.tag.position).max() ?? -1) + 1
             let new = SlackTag(id: id, name: tag.name, kind: tag.kind, slackList: .none, reactions: tag.reactions,
                                columns: tag.kind == .board ? SlackColumns.all : [], position: position, builtin: false)
@@ -51,7 +54,7 @@ public final class VaultTaskStore {
     public func deleteTag(_ id: String) throws {
         guard let tag = try tags().first(where: { $0.id == id }) else { return }
         if tag.builtin { throw SlackStoreError(message: "\(tag.name) is built in and cannot be deleted.") }
-        try fm.trashItem(at: url(id), resultingItemURL: nil)
+        try trash(url(id))
     }
 
     /// Puts a tag at `position` and renumbers the others without gaps.
@@ -110,7 +113,7 @@ public final class VaultTaskStore {
             try edit(tag, .setArchived(channel: task.channelID, thread: task.threadTS, false))
             return .restored
         }
-        let number = (all.flatMap(\.tasks).compactMap(\.number).max() ?? 0) + 1
+        let number = (highestNumber() ?? 0) + 1
         let task = SlackTask(tag: tag, channelID: link.channelID, threadTS: link.rootTS, permalink: link.permalink, channelName: nil, snippet: nil,
                              replies: nil, repliesAtTag: nil, lastReply: nil, tagged: String(ISO8601DateFormatter().string(from: now).prefix(10)),
                              synced: nil, status: found.tag.kind == .list ? "" : SlackColumns.all[0], archived: false, number: number)
@@ -131,6 +134,21 @@ public final class VaultTaskStore {
         files().compactMap { file in
             (try? String(contentsOf: file, encoding: .utf8)).flatMap { TaskFile.parse($0, id: file.deletingPathExtension().lastPathComponent) }
         }
+    }
+
+    private func highestNumber() -> Int? {
+        var highest: Int?
+        for file in files() {
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            var fenced = false
+            for line in text.components(separatedBy: .newlines) {
+                if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { fenced.toggle(); continue }
+                guard !fenced, line.hasPrefix("## #") else { continue }
+                let digits = line.dropFirst(4).prefix { $0.isASCII && $0.isNumber }
+                if let n = Int(digits) { highest = max(highest ?? n, n) }
+            }
+        }
+        return highest
     }
 
     private func create(_ tag: SlackTag) throws {

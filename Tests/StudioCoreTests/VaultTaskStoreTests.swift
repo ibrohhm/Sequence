@@ -2,13 +2,17 @@ import Foundation
 import Testing
 @testable import StudioCore
 
-@Suite struct VaultTaskStoreTests {
+@Suite final class VaultTaskStoreTests {
+    let base = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("vault-tests-\(UUID().uuidString)")
+
+    deinit { try? FileManager.default.removeItem(at: base) }
+
     let now = ISO8601DateFormatter().date(from: "2026-12-06T10:00:00Z")!
     let rootLink = SlackLink.parse("https://amartha.slack.com/archives/C07R08WFC81/p1794536057965929")!
     let otherLink = SlackLink.parse("https://amartha.slack.com/archives/C07R08WFC81/p1794545000000200")!
 
     func vault() throws -> URL {
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("vault-\(UUID().uuidString)")
+        let url = base.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
@@ -84,15 +88,17 @@ import Testing
         #expect(try store.tasks(tag: "todo", includeArchived: true).count == 1)
     }
 
-    @Test func deleteTagMovesFileToTrashAndRefusesBuiltin() throws {
+    @Test func deleteTagTrashesFileAndRefusesBuiltin() throws {
         let root = try vault()
-        let store = VaultTaskStore(root: root)
+        var trashed: [String] = []
+        let store = VaultTaskStore(root: root, trash: { trashed.append($0.lastPathComponent) })
         try store.createBuiltins()
         try store.saveTag(tag("review"))
         try store.deleteTag("review")
-        #expect(try store.tags().map(\.id) == ["todo", "saved"])
+        #expect(trashed == ["review.md"])
         #expect(throws: SlackStoreError.self) { try store.deleteTag("todo") }
         try store.deleteTag("missing")
+        #expect(trashed == ["review.md"])
     }
 
     @Test func moveTagReordersWithoutGaps() throws {
@@ -210,5 +216,22 @@ import Testing
         try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: root.appendingPathComponent("tasks/a.md").path)
         try FileManager.default.setAttributes([.modificationDate: late], ofItemAtPath: root.appendingPathComponent("tasks/b.md").path)
         #expect(store.version() == late)
+    }
+
+    @Test func newTagNeverOverwritesAHandWrittenFile() throws {
+        let root = try vault()
+        try write(root, "notes", "my notes, no tag line\n")
+        let store = VaultTaskStore(root: root)
+        try store.saveTag(tag("notes"))
+        #expect(try read(root, "notes") == "my notes, no tag line\n")
+        #expect(try store.tags().map(\.id) == ["notes-2"])
+    }
+
+    @Test func numbersCountUnreadableBlocks() throws {
+        let root = try vault()
+        try write(root, "a", TaskFile.render(tag: tag("a"), tasks: []) + "\n## #9 Broken\n- channel: C1\n\n```\n## #50 in fence\n```\n")
+        let store = VaultTaskStore(root: root)
+        #expect(try store.add(rootLink, tag: "a", now: now) == .added)
+        #expect(try store.tasks(tag: "a", includeArchived: false).first?.number == 10)
     }
 }
