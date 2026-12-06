@@ -20,19 +20,25 @@ struct SlackTasksView: View {
             titleBar
             if !board.online { offlineBanner }
             if let notice = board.notice { noticeBanner(notice) }
-            ScrollViewReader { scroller in
-                VStack(alignment: .leading, spacing: 14) {
-                    if !board.showArchived { addField(scroller) }
-                    if board.showArchived {
-                        ScrollView { archived }
-                    } else if board.tasks.isEmpty {
-                        emptyState
-                    } else {
-                        ScrollView {
-                            if board.isTasksPage {
-                                if grouped { sectionsPage } else { mergedPage }
-                            } else {
-                                listPage
+            if !board.hasVault {
+                noTasksState(title: "Open a vault to see its tasks.", create: false)
+            } else if board.tagsLoaded && board.tags.isEmpty {
+                noTasksState(title: "This vault has no tasks yet.", create: true)
+            } else {
+                ScrollViewReader { scroller in
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !board.showArchived { addField(scroller) }
+                        if board.showArchived {
+                            ScrollView { archived }
+                        } else if board.tasks.isEmpty {
+                            emptyState
+                        } else {
+                            ScrollView {
+                                if board.isTasksPage {
+                                    if grouped { sectionsPage } else { mergedPage }
+                                } else {
+                                    listPage
+                                }
                             }
                         }
                     }
@@ -43,7 +49,10 @@ struct SlackTasksView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottom) { if let card = board.lastArchived { undoToast(card) } }
         .onAppear { board.start() }
-        .task(id: model.rootFolder) { await board.refreshNotes(root: model.rootFolder) }
+        .task(id: model.rootFolder) {
+            board.setRoot(model.rootFolder)
+            await board.refreshNotes(root: model.rootFolder)
+        }
         .onDisappear { board.stop() }
     }
 
@@ -375,6 +384,22 @@ struct SlackTasksView: View {
     private func drop(_ ids: [String], on column: String, section: String?) -> Bool {
         ids.forEach { board.move($0, to: column, inSection: section) }
         return !ids.isEmpty
+    }
+
+    private func noTasksState(title: String, create: Bool) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "checklist").font(.system(size: 15)).foregroundStyle(model.theme.segmentText)
+                .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 10).fill(model.theme.chipFill))
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
+            if create {
+                Text("Tasks live in this vault's tasks/ folder, one file per tag.")
+                    .font(.system(size: 13)).foregroundStyle(model.theme.strongText)
+                OutlineButton(title: "Create Queue and Saved") { board.createBuiltins() }
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.theme.cardBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
     }
 
     private var emptyState: some View {

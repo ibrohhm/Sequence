@@ -54,6 +54,7 @@ struct SequenceApp: App {
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
         AppIconStyle(stored: UserDefaults.standard.string(forKey: "appIcon")).apply()
+        _ = LaunchMigration.outcome
     }
 
     var body: some Scene {

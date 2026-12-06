@@ -20,11 +20,22 @@ final class SlackTagsEditorModel: ObservableObject {
     @Published var error: String?
     @Published var confirmDelete = false
 
-    private var store: SlackTaskStore?
+    private var store: VaultTaskStore?
+    private var root: URL?
+
+    /// Shows the tags of the vault at `path`, the focused window's vault.
+    func load(vault path: String?) {
+        let next = path.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if next != root {
+            root = next
+            store = next.map { VaultTaskStore(root: $0) }
+            selectedID = nil
+        }
+        load()
+    }
 
     func load() {
-        if store == nil { store = try? SlackTaskStore() }
-        guard let store else { error = "Cannot open the Slack tasks database."; return }
+        guard let store else { tags = []; draft = nil; return }
         do {
             tags = try store.tags()
             if selectedID == nil || !tags.contains(where: { $0.id == selectedID }) { selectedID = tags.first?.id }
@@ -79,6 +90,7 @@ final class SlackTagsEditorModel: ObservableObject {
 /// The "Slack tags" window: add, rename, reorder and delete tags, set their emoji and board columns.
 struct SlackTagsEditorView: View {
     @StateObject private var editor = SlackTagsEditorModel()
+    @ObservedObject private var vaults = VaultStore.shared
 
     var body: some View {
         HStack(spacing: 0) {
@@ -102,7 +114,7 @@ struct SlackTagsEditorView: View {
             detail
         }
         .frame(minWidth: 640, minHeight: 440)
-        .onAppear { editor.load() }
+        .task(id: vaults.activePath) { editor.load(vault: vaults.activePath) }
         .alert("Slack tags", isPresented: Binding(get: { editor.error != nil }, set: { if !$0 { editor.error = nil } })) {
             Button("OK") { editor.error = nil }
         } message: {
@@ -112,7 +124,7 @@ struct SlackTagsEditorView: View {
             Button("Delete", role: .destructive) { editor.delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its cards are hidden, not deleted. Creating a tag with the same name shows them again.")
+            Text("Its file in the vault's tasks/ folder, with its cards, moves to the Trash.")
         }
     }
 
@@ -144,7 +156,8 @@ struct SlackTagsEditorView: View {
             }
             .formStyle(.grouped)
         } else {
-            Text("Select a tag, or add one.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text(vaults.activePath == nil ? "Open a vault to edit its tags." : "Select a tag, or add one.")
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

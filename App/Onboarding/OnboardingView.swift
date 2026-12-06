@@ -450,7 +450,9 @@ private struct SlackStep: View {
 
     /// Creates the ticked starter tags (when finishing) and leaves onboarding for Home.
     private func finish(createTags: Bool) {
-        if createTags, let store = try? SlackTaskStore() {
+        if createTags, let root = model.rootFolder {
+            let store = VaultTaskStore(root: root)
+            do { try store.createBuiltins() } catch { model.notice = "Could not create the built-in tags: \(error.localizedDescription)" }
             let existing = (try? store.tags()) ?? []
             let chosen = [review ? StarterTags.review : nil, bugs ? StarterTags.bugs : nil].compactMap { $0 }
             for (offset, tag) in StarterTags.missing(chosen, existing: existing).enumerated() {
@@ -459,6 +461,7 @@ private struct SlackStep: View {
                 do { try store.saveTag(placed) } catch { model.notice = "Could not create the \(tag.name) tag: \(error.localizedDescription)" }
             }
         }
+        if createTags, model.rootFolder == nil { model.notice = "Open a vault to create the tags." }
         model.onboardingStep = nil
     }
 }

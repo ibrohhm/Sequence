@@ -4,6 +4,7 @@ import StudioCore
 /// Settings > Slack: the tags with their counts and sync, board options, and what the sync runs on.
 struct SlackSettingsView: View {
     @StateObject private var board = SlackTasksModel()
+    @ObservedObject private var vaults = VaultStore.shared
     @AppStorage("groupTasksByTag") private var grouped = true
     @AppStorage("theme") private var rawTheme = "light"
     @Environment(\.openWindow) private var openWindow
@@ -64,13 +65,14 @@ struct SlackSettingsView: View {
                     Text("10 min").font(.system(size: 13)).foregroundStyle(theme.strongText)
                 }
             }
-            Text("Tasks live in a local SQLite database. Nothing syncs in the background.")
+            Text("Tasks live in the open vault's tasks/ folder, one file per tag. Nothing syncs in the background.")
                 .font(.system(size: 12)).foregroundStyle(theme.subtitleText)
         }
         .onAppear {
             board.start()
             claude = try? ToolLocator(searchDirs: ToolLocator.claudeDirs).claude()
         }
+        .task(id: vaults.activePath) { board.setRoot(vaults.activePath.map { URL(fileURLWithPath: $0, isDirectory: true) }) }
         .onDisappear { board.stop() }
     }
 

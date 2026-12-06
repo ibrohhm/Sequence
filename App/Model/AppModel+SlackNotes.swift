@@ -51,7 +51,7 @@ extension AppModel {
     func loadSlackNoteInfo(url: URL, text: String) -> SlackNoteInfo? {
         let front = SlackNote.frontMatter(text)
         guard let key = SlackNote.key(forNote: text), let permalink = front["slack"] else { return nil }
-        let store = try? SlackTaskStore()
+        let store = rootFolder.map { VaultTaskStore(root: $0) }
         let tagIDs = (try? store?.tags().map(\.id)) ?? []
         let task = ((try? store?.tasks(tags: tagIDs, includeArchived: true)) ?? [])
             .filter { SlackNote.key(for: $0) == key }

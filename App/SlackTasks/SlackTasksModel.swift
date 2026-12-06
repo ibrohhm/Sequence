@@ -2,7 +2,17 @@ import SwiftUI
 import Network
 import StudioCore
 
-/// Loads the Slack tasks database for the Tasks page and the list pages, and keeps it fresh while the board is open.
+/// The one-time move of Slack tasks from the database into the work vault, started once per launch.
+enum LaunchMigration {
+    /// The `plantuml-flows` vault the existing tasks move to.
+    static let targetID = "4449187C-70AF-4702-B7D4-F734FE5217D1"
+
+    static let outcome = Task.detached(priority: .userInitiated) {
+        TaskMigration.run(dbPath: SlackTaskStore.defaultPath(), vaults: VaultList.load(from: VaultList.defaultFile()), targetID: targetID, today: Date())
+    }
+}
+
+/// Loads the open vault's tag files for the Tasks page and the list pages, and keeps them fresh while the board is open.
 @MainActor
 final class SlackTasksModel: ObservableObject {
     static let tasksPage = "tasks"
@@ -22,12 +32,19 @@ final class SlackTasksModel: ObservableObject {
     /// The card just archived, while its Undo toast shows.
     @Published private(set) var lastArchived: SlackTask?
 
-    private var store: SlackTaskStore?
+    private var store: VaultTaskStore?
+    private var root: URL?
+    /// Whether a vault is open.
+    @Published private(set) var hasVault = false
+    /// Whether the open vault's tags have been read since it was opened.
+    @Published private(set) var tagsLoaded = false
+    /// Set once the launch migration has finished; nothing loads before.
+    private var ready = false
     /// Loads every tag's cards regardless of page (Home).
     private let allTags: Bool
 
     init(allTags: Bool = false) { self.allTags = allTags }
-    private var lastVersion = -1
+    private var lastVersion: Date?
     private var polling: Task<Void, Never>?
     private var noticeClear: Task<Void, Never>?
     private var showingError = false
@@ -64,8 +81,16 @@ final class SlackTasksModel: ObservableObject {
         }
         monitor.start(queue: .main)
         pathMonitor = monitor
-        openStore()
-        reload()
+        Task { [weak self] in
+            let outcome = await LaunchMigration.outcome.value
+            guard let self else { return }
+            ready = true
+            reload()
+            if case .skipped(let reason) = outcome {
+                showingError = false
+                notice = "Slack tasks were not moved to the vault: \(reason)"
+            }
+        }
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -80,6 +105,22 @@ final class SlackTasksModel: ObservableObject {
         pathMonitor?.cancel()
         pathMonitor = nil
     }
+
+    /// Points the board at the vault `next` (nil when none is open) and reloads.
+    func setRoot(_ next: URL?) {
+        guard next?.standardizedFileURL != root?.standardizedFileURL else { return }
+        root = next
+        store = next.map { VaultTaskStore(root: $0) }
+        hasVault = next != nil
+        tagsLoaded = false
+        lastVersion = nil
+        tags = []
+        tasks = []
+        reload()
+    }
+
+    /// Writes the built-in Queue and Saved tag files into the open vault.
+    func createBuiltins() { write { try $0.createBuiltins() } }
 
     func select(page: String) {
         guard page != selectedPage else { return }
@@ -105,11 +146,14 @@ final class SlackTasksModel: ObservableObject {
     /// Adds the thread to the add target; false when nothing was written, so the field keeps its text.
     @discardableResult func add(_ link: SlackLink, to tag: String? = nil) -> Bool {
         guard let target = tag ?? addTargetID else { say("Add a tag first."); return false }
-        guard openStore() else { return false }
+        guard let store else { say("Open a vault first."); return false }
         do {
-            if try store!.add(link, tag: target) == .restored { say("Restored from archive.") }
+            if try store.add(link, tag: target) == .restored { say("Restored from archive.") }
             reload()
             return true
+        } catch TaskFileError.notFound {
+            changedOnDisk()
+            return false
         } catch {
             fail(error)
             return false
@@ -185,37 +229,32 @@ final class SlackTasksModel: ObservableObject {
 
     func restore(_ id: String) { write { try $0.setArchived(false, for: id) } }
 
-    private func write(_ change: (SlackTaskStore) throws -> Void) {
-        guard openStore() else { return }
+    private func write(_ change: (VaultTaskStore) throws -> Void) {
+        guard let store else { return say("Open a vault first.") }
         do {
-            try change(store!)
+            try change(store)
             reload()
+        } catch TaskFileError.notFound {
+            changedOnDisk()
         } catch { fail(error) }
     }
 
-    @discardableResult private func openStore() -> Bool {
-        if store != nil { return true }
-        do {
-            store = try SlackTaskStore()
-            return true
-        } catch {
-            fail(error)
-            return false
-        }
+    /// A write found its task or tag file gone, usually because a sync or another editor changed it.
+    private func changedOnDisk() {
+        reload()
+        say("That task changed on disk; reloaded.")
     }
 
     private func poll() {
-        guard let store else { return openStore() ? reload() : () }
-        do {
-            let version = try store.dataVersion()
-            if version != lastVersion || showingError { reload() }
-        } catch { fail(error) }
+        guard ready, let store else { return }
+        if store.version() != lastVersion || showingError { reload() }
     }
 
     private func reload() {
-        guard let store else { return }
+        guard ready else { return }
+        guard let store else { tagsLoaded = true; return }
         do {
-            let version = try store.dataVersion()
+            let version = store.version()
             let loaded = try store.tags()
             if !isTasksPage, !loaded.contains(where: { $0.id == selectedPage && $0.kind == .list }) {
                 selectedPage = Self.tasksPage
@@ -228,6 +267,7 @@ final class SlackTasksModel: ObservableObject {
                 ? try store.tasks(tags: loaded.filter { $0.kind == .board }.map(\.id), includeArchived: true)
                 : try store.tasks(tag: selectedPage, includeArchived: true)
             lastVersion = version
+            tagsLoaded = true
             if showingError { notice = nil; showingError = false }
         } catch { fail(error) }
     }

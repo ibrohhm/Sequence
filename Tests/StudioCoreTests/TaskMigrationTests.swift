@@ -17,6 +17,7 @@ private final class Fixture {
         try FileManager.default.createDirectory(at: vaultURL, withIntermediateDirectories: true)
         dbPath = root.appendingPathComponent("slack-tasks.db").path
         vault = vaults.add(folder: vaultURL)
+        LegacySlackSchema.create(at: dbPath)
         _ = try SlackTaskStore(path: dbPath)
     }
 
@@ -253,6 +254,15 @@ private final class Fixture {
         try FileManager.default.removeItem(atPath: fx.dbPath)
         #expect(fx.run(today: today) == .nothingToDo)
         #expect(!FileManager.default.fileExists(atPath: fx.dbPath))
+    }
+
+    @Test func databaseWithoutTaskTablesIsNothingToDo() throws {
+        let fx = try Fixture()
+        try FileManager.default.removeItem(atPath: fx.dbPath)
+        _ = try SlackTaskStore(path: fx.dbPath)
+        #expect(fx.run(today: today) == .nothingToDo)
+        #expect(fx.files().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fx.dbPath + ".bak-2026-12-06"))
     }
 
     @Test func backupFileExists() throws {

@@ -2,6 +2,9 @@ import Foundation
 
 /// The Slack tags and tasks of one vault: one `tasks/<tag id>.md` file per tag.
 public final class VaultTaskStore {
+    /// What `add` did with a pasted link.
+    public enum AddResult { case added, restored, exists }
+
     private let folder: URL
     private let fm = FileManager.default
     private let trash: (URL) throws -> Void
@@ -105,7 +108,7 @@ public final class VaultTaskStore {
     }
 
     /// Adds a task for the linked thread, restoring it if archived; its number is the vault's highest plus one.
-    public func add(_ link: SlackLink, tag: String, now: Date = Date()) throws -> SlackTaskStore.AddResult {
+    public func add(_ link: SlackLink, tag: String, now: Date = Date()) throws -> AddResult {
         let all = try contents()
         guard let found = all.first(where: { $0.tag.id == tag }) else { throw SlackStoreError(message: "Unknown tag \"\(tag)\".") }
         if let task = found.tasks.first(where: { $0.channelID == link.channelID && $0.threadTS == link.rootTS }) {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// One tracked Slack thread, as stored in the tasks database.
+/// One tracked Slack thread, as stored in a vault tag file.
 public struct SlackTask: Identifiable, Equatable, Sendable {
     public let tag: String
     public let channelID: String

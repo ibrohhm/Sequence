@@ -44,7 +44,7 @@ extension AppModel {
         recent = RecentFiles(paths: savedRecent[url.standardizedFileURL.path] ?? [])
         bookmarks = Bookmarks(paths: savedBookmarks[url.standardizedFileURL.path] ?? [])
         defaults.set(url.path, forKey: "rootFolder")
-        updateVaults { $0.add(folder: url) }
+        updateVaults { $0.lastOpened = $0.add(folder: url).id.uuidString }
         store.activePath = url.standardizedFileURL.path
         session = nil
         selection = nil
