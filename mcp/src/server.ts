@@ -2,8 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { findTopic, listProjects, readTopic, searchContent } from "./find.ts";
 import { createProject, createTopic, editTopic, overwriteTopic } from "./write.ts";
-import { loadVaults, pickVault, type Vault } from "./vaults.ts";
-import { openDb } from "./slackdb.ts";
+import { defaultVault, loadLastOpened, loadVaults, pickVault, type Vault } from "./vaults.ts";
 import { getSlackTask, upsertSlackTask } from "./slacktasks.ts";
 import { listSlackTags } from "./slacktags.ts";
 import { createChecklist, editChecklist, getChecklist, listChecklists } from "./checklisttools.ts";
@@ -59,9 +58,12 @@ export function buildServer(): McpServer {
   tool("delete_item", "Delete an item and its indented continuation lines." + logged, { path, section, item: z.string(), occurrence, vault }, (vaults, a) => editChecklist(vaults, "delete_item", a as never));
   tool("delete_section", "Delete a section heading and its items." + logged, { path, section: z.string(), vault }, (vaults, a) => editChecklist(vaults, "delete_section", a as never));
 
+  const taskVault = z.string().optional().describe("Vault name; without it the vault Sequence last had open");
+  const taskRoot = async (vaults: Vault[], name?: string) => (name === undefined ? defaultVault(vaults, await loadLastOpened()) : pickVault(vaults, name)).path;
+
   tool(
     "upsert_slack_task",
-    "Create or update a Slack thread card in the Sequence tasks database. Keeps status and archived; skips archived threads. Pass the thread's first message as snippet and the reply count. The result has summary_stale: when true, call again with summary and next_action.",
+    "Create or update a Slack thread card in a vault's tasks/<tag>.md file. Keeps status and archived; skips archived threads. Does not commit. Pass the thread's first message as snippet and the reply count. The result has summary_stale: when true, call again with summary and next_action.",
     {
       tag: z.string().describe("Tag id from list_slack_tags"),
       channel_id: z.string(),
@@ -75,48 +77,30 @@ export function buildServer(): McpServer {
       summary: z.string().max(300).optional().describe("Where the thread stands now, about 140 characters; send only when summary_stale was true"),
       next_action: z.string().max(200).optional().describe("What the user should do or wait for, about 100 characters; needs summary"),
       reactions: z.array(z.string()).optional().describe("Emoji names (no colons) of the tag reactions the user put on this thread, such as [\"ticket\"]; omit to keep what is stored"),
+      vault: taskVault,
     },
-    async (_vaults, a) => {
-      const db = openDb();
-      try {
-        return upsertSlackTask(db, a);
-      } finally {
-        db.close();
-      }
+    async (vaults, a) => {
+      const { vault: name, ...input } = a;
+      return upsertSlackTask(await taskRoot(vaults, name), input);
     },
-    false,
   );
 
   tool(
     "list_slack_tags",
-    "List the Slack tags (id, name, kind board or list, slack_list none/todo/saved, reactions, columns) in the Sequence tasks database, in page order.",
-    {},
-    async () => {
-      const db = openDb();
-      try {
-        return listSlackTags(db);
-      } finally {
-        db.close();
-      }
-    },
-    false,
+    "List the Slack tags (id, name, kind board or list, slack_list none/todo/saved, reactions, columns) from a vault's tasks/ files, in page order.",
+    { vault: taskVault },
+    async (vaults, a) => listSlackTags(await taskRoot(vaults, a.vault)),
   );
 
   tool(
     "get_slack_task",
     "Get one Slack task by its number (the #12 shown on its card in Sequence): tag, status, summary, next action, replies, last activity and the Slack link.",
-    { number: z.number().int().min(1).describe("The task number, without the #") },
-    async (_vaults, a) => {
-      const db = openDb();
-      try {
-        const task = getSlackTask(db, a.number);
-        if (!task) throw new Error(`No task #${a.number}`);
-        return task;
-      } finally {
-        db.close();
-      }
+    { number: z.number().int().min(1).describe("The task number, without the #"), vault: taskVault },
+    async (vaults, a) => {
+      const task = await getSlackTask(await taskRoot(vaults, a.vault), a.number);
+      if (!task) throw new Error(`No task #${a.number}`);
+      return task;
     },
-    false,
   );
 
   return server;

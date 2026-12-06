@@ -25,9 +25,9 @@ export async function makeVault(
   return { id: name, name, path: dir };
 }
 
-export async function vaultsFile(vaults: Vault[]): Promise<string> {
+export async function vaultsFile(vaults: Vault[], lastOpened?: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "vaults-json-"));
   const file = join(dir, "vaults.json");
-  await writeFile(file, JSON.stringify({ vaults }));
+  await writeFile(file, JSON.stringify({ vaults, ...(lastOpened === undefined ? {} : { lastOpened }) }));
   return file;
 }

@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { openDb } from "../src/slackdb.ts";
-import { upsertSlackTask, type UpsertInput } from "../src/slacktasks.ts";
+import { applyTaskOp, parseTaskFile, renderTaskFile, type TagMeta, type TaskFileOp, type TaskRecord } from "../src/taskfile.ts";
+import { getSlackTask, upsertSlackTask, type UpsertInput } from "../src/slacktasks.ts";
+import { makeVault } from "./helpers.ts";
 
 const NOW = new Date("2026-11-15T10:00:00Z");
 const BASE: UpsertInput = {
@@ -20,21 +20,39 @@ const BASE: UpsertInput = {
 };
 const ROOT_LINK = BASE.permalink;
 
-async function fresh(): Promise<{ db: DatabaseSync; file: string }> {
-  const file = join(await mkdtemp(join(tmpdir(), "slacktasks-")), "t.db");
-  return { db: openDb(file), file };
+const tagMeta = (id: string, over: Partial<TagMeta> = {}): TagMeta => ({
+  id, name: id, kind: "board", slack_list: "none", reactions: [], columns: ["Todo", "In progress", "Blocked", "Done"], position: 9, builtin: false, ...over,
+});
+const TODO = tagMeta("todo", { name: "Queue", slack_list: "todo", reactions: ["loading", "loading1"], position: 0, builtin: true });
+const SAVED = tagMeta("saved", { name: "Saved", kind: "list", slack_list: "saved", columns: [], position: 1, builtin: true });
+
+const record = (over: Partial<TaskRecord>): TaskRecord => ({
+  number: 1, channel_id: "C07R08WFC81", channel_name: null, thread_ts: "1794536057.965929", permalink: ROOT_LINK, status: "Todo", archived: false,
+  tagged: "2026-11-14", synced: null, replies: null, replies_at_tag: null, summary_replies: null, last_reply: null, reactions: [], snippet: null,
+  summary: null, next_action: null, ...over,
+});
+
+async function fresh(extra: { tags?: TagMeta[]; tasks?: Record<string, TaskRecord[]>; git?: boolean } = {}): Promise<string> {
+  const tags = extra.tags ?? [TODO, SAVED];
+  const files: Record<string, string> = {};
+  for (const tag of tags) files[`tasks/${tag.id}.md`] = renderTaskFile(tag, extra.tasks?.[tag.id] ?? []);
+  return (await makeVault(files, { git: extra.git })).path;
 }
-const rows = (db: DatabaseSync) => db.prepare("SELECT * FROM tasks").all().map((r) => ({ ...r })) as Record<string, unknown>[];
+const tagFile = (root: string, tag = "todo") => join(root, "tasks", `${tag}.md`);
+const rows = async (root: string, tag = "todo") => parseTaskFile(await readFile(tagFile(root, tag), "utf8"), tag)!.tasks;
+async function edit(root: string, tag: string, op: TaskFileOp): Promise<void> {
+  await writeFile(tagFile(root, tag), applyTaskOp(op, await readFile(tagFile(root, tag), "utf8")));
+}
+const archive = (root: string, tag = "todo", thread = "1794536057.965929") => edit(root, tag, { op: "setArchived", channel_id: "C07R08WFC81", thread_ts: thread, archived: true });
 
 test("creates a card", async () => {
-  const { db } = await fresh();
-  const r = upsertSlackTask(db, BASE, NOW);
+  const root = await fresh();
+  const r = await upsertSlackTask(root, BASE, NOW);
   assert.equal(r.action, "created");
-  const [row] = rows(db);
+  const [row] = await rows(root);
   assert.equal(row.thread_ts, "1794536057.965929");
   assert.equal(row.status, "Todo");
-  assert.equal(row.tag, "todo");
-  assert.equal(row.archived, 0);
+  assert.equal(row.archived, false);
   assert.equal(row.tagged, "2026-11-15");
   assert.equal(row.replies_at_tag, 0);
   assert.equal(row.last_reply, "2026-11-13T02:14:17Z");
@@ -42,161 +60,163 @@ test("creates a card", async () => {
 });
 
 test("updates facts but keeps status and replies_at_tag", async () => {
-  const { db, file } = await fresh();
-  upsertSlackTask(db, BASE, NOW);
-  const other = new DatabaseSync(file);
-  other.exec("UPDATE tasks SET status = 'blocked'");
-  other.close();
-  const r = upsertSlackTask(db, { ...BASE, replies: 3 }, new Date("2026-11-16T10:00:00Z"));
+  const root = await fresh();
+  await upsertSlackTask(root, BASE, NOW);
+  await edit(root, "todo", { op: "setStatus", channel_id: BASE.channel_id, thread_ts: "1794536057.965929", status: "Blocked" });
+  const r = await upsertSlackTask(root, { ...BASE, replies: 3 }, new Date("2026-11-16T10:00:00Z"));
   assert.equal(r.action, "updated");
-  const [row] = rows(db);
+  const [row] = await rows(root);
   assert.equal(row.replies, 3);
   assert.equal(row.replies_at_tag, 0);
-  assert.equal(row.status, "blocked");
+  assert.equal(row.status, "Blocked");
   assert.equal(row.tagged, "2026-11-15");
 });
 
 test("skips archived rows", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, BASE, NOW);
-  db.exec("UPDATE tasks SET archived = 1");
-  const r = upsertSlackTask(db, { ...BASE, replies: 9 }, NOW);
+  const root = await fresh();
+  await upsertSlackTask(root, BASE, NOW);
+  await archive(root);
+  const r = await upsertSlackTask(root, { ...BASE, replies: 9 }, NOW);
   assert.equal(r.action, "archived");
-  assert.equal(rows(db)[0].replies, 0);
+  assert.equal((await rows(root))[0].replies, 0);
 });
 
 test("a reply hit keys to the thread root", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, {
+  const root = await fresh();
+  await upsertSlackTask(root, {
     ...BASE,
     message_ts: "1794540000.000100",
     permalink: "https://amartha.slack.com/archives/C07R08WFC81/p1794540000000100?thread_ts=1794536057.965929&cid=C07R08WFC81",
   }, NOW);
-  const all = rows(db);
+  const all = await rows(root);
   assert.equal(all.length, 1);
   assert.equal(all[0].thread_ts, "1794536057.965929");
   assert.equal(all[0].permalink, ROOT_LINK);
 });
 
 test("an explicit thread_ts wins over the permalink query", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, {
+  const root = await fresh();
+  await upsertSlackTask(root, {
     ...BASE,
     message_ts: "1794540000.000100",
     thread_ts: "1794530000.000001",
     permalink: "https://amartha.slack.com/archives/C07R08WFC81/p1794540000000100?thread_ts=1794536057.965929",
   }, NOW);
-  assert.equal(rows(db)[0].thread_ts, "1794530000.000001");
-  assert.equal(rows(db)[0].permalink, "https://amartha.slack.com/archives/C07R08WFC81/p1794530000000001");
+  assert.equal((await rows(root))[0].thread_ts, "1794530000.000001");
+  assert.equal((await rows(root))[0].permalink, "https://amartha.slack.com/archives/C07R08WFC81/p1794530000000001");
 });
 
 test("a board-added row keyed by a reply ts is re-keyed to the root", async () => {
-  const { db } = await fresh();
-  db.prepare("INSERT INTO tasks (tag, channel_id, thread_ts, permalink, tagged) VALUES ('todo',?,?,?,?)")
-    .run("C07R08WFC81", "1794540000.000100", "https://amartha.slack.com/archives/C07R08WFC81/p1794540000000100", "2026-11-14");
-  db.exec("UPDATE tasks SET status = 'inprogress'");
-  upsertSlackTask(db, { ...BASE, message_ts: "1794540000.000100", thread_ts: "1794536057.965929", replies: 4 }, NOW);
-  const all = rows(db);
+  const root = await fresh({ tasks: { todo: [record({ thread_ts: "1794540000.000100", permalink: "https://amartha.slack.com/archives/C07R08WFC81/p1794540000000100", status: "In progress" })] } });
+  await upsertSlackTask(root, { ...BASE, message_ts: "1794540000.000100", thread_ts: "1794536057.965929", replies: 4 }, NOW);
+  const all = await rows(root);
   assert.equal(all.length, 1);
   assert.equal(all[0].thread_ts, "1794536057.965929");
   assert.equal(all[0].replies_at_tag, 4);
-  assert.equal(all[0].status, "inprogress");
+  assert.equal(all[0].status, "In progress");
   assert.equal(all[0].tagged, "2026-11-14");
+  assert.equal(all[0].number, 1);
 });
 
-test("fills a NULL replies_at_tag on a root-keyed board-added row", async () => {
-  const { db } = await fresh();
-  db.prepare("INSERT INTO tasks (tag, channel_id, thread_ts, permalink, tagged) VALUES ('todo',?,?,?,?)")
-    .run("C07R08WFC81", "1794536057.965929", ROOT_LINK, "2026-11-14");
-  const r = upsertSlackTask(db, { ...BASE, replies: 2 }, NOW);
+test("an archived row keyed by a reply ts is skipped", async () => {
+  const root = await fresh({ tasks: { todo: [record({ thread_ts: "1794540000.000100", archived: true })] } });
+  const r = await upsertSlackTask(root, { ...BASE, message_ts: "1794540000.000100", thread_ts: "1794536057.965929" }, NOW);
+  assert.equal(r.action, "archived");
+  assert.equal(r.thread_ts, "1794540000.000100");
+  assert.equal((await rows(root))[0].thread_ts, "1794540000.000100");
+});
+
+test("fills a missing replies_at_tag on a root-keyed board-added row", async () => {
+  const root = await fresh({ tasks: { todo: [record({})] } });
+  const r = await upsertSlackTask(root, { ...BASE, replies: 2 }, NOW);
   assert.equal(r.action, "updated");
-  assert.equal(rows(db)[0].replies_at_tag, 2);
+  assert.equal((await rows(root))[0].replies_at_tag, 2);
 });
 
 test("rejects bad input and writes nothing", async () => {
-  const { db } = await fresh();
+  const root = await fresh();
+  const before = await readFile(tagFile(root), "utf8");
   for (const bad of [{ replies: -1 }, { replies: 1.5 }, { channel_id: "" }, { last_reply: "garbage" }]) {
-    assert.throws(() => upsertSlackTask(db, { ...BASE, ...bad }, NOW), Error);
+    await assert.rejects(upsertSlackTask(root, { ...BASE, ...bad }, NOW), Error);
   }
-  assert.equal(rows(db).length, 0);
+  assert.equal(await readFile(tagFile(root), "utf8"), before);
 });
 
 test("stores snippets verbatim", async () => {
-  const { db } = await fresh();
+  const root = await fresh();
   const snippet = "it's \"quoted\"; '); DROP TABLE tasks;-- 🚀";
-  upsertSlackTask(db, { ...BASE, snippet }, NOW);
-  assert.equal(rows(db)[0].snippet, snippet);
+  await upsertSlackTask(root, { ...BASE, snippet }, NOW);
+  assert.equal((await rows(root))[0].snippet, snippet);
 });
 
 test("rejects malformed or empty thread and message timestamps and writes nothing", async () => {
-  const { db } = await fresh();
+  const root = await fresh();
   const bad: Partial<UpsertInput>[] = [
     { thread_ts: "" },
     { thread_ts: "abc" },
     { message_ts: "abc" },
     { permalink: "https://amartha.slack.com/archives/C07R08WFC81/p1794540000000100?thread_ts=junk" },
   ];
-  for (const b of bad) assert.throws(() => upsertSlackTask(db, { ...BASE, ...b }, NOW), Error);
-  assert.equal(rows(db).length, 0);
+  for (const b of bad) await assert.rejects(upsertSlackTask(root, { ...BASE, ...b }, NOW), Error);
+  assert.equal((await rows(root)).length, 0);
 });
 
 test("last_reply accepts a Slack ts, an integer ts and ISO with a zone, and rejects the rest", async () => {
   const lastReply = async (value: string) => {
-    const { db } = await fresh();
-    upsertSlackTask(db, { ...BASE, last_reply: value }, NOW);
-    return rows(db)[0].last_reply;
+    const root = await fresh();
+    await upsertSlackTask(root, { ...BASE, last_reply: value }, NOW);
+    return (await rows(root))[0].last_reply;
   };
   assert.equal(await lastReply("1794536057"), "2026-11-13T02:14:17Z");
   assert.equal(await lastReply("2026-11-15T10:00:00+07:00"), "2026-11-15T03:00:00Z");
   assert.equal(await lastReply("2026-11-15T10:00:00Z"), "2026-11-15T10:00:00Z");
-  const { db } = await fresh();
+  const root = await fresh();
   for (const bad of ["5", "2026-11-15T10:00:00", "2026-11-15", "yesterday"]) {
-    assert.throws(() => upsertSlackTask(db, { ...BASE, last_reply: bad }, NOW), Error, bad);
+    await assert.rejects(upsertSlackTask(root, { ...BASE, last_reply: bad }, NOW), Error, bad);
   }
-  assert.equal(rows(db).length, 0);
+  assert.equal((await rows(root)).length, 0);
 });
 
 const SUMMARY = { summary: "Vendor confirmed the retry window; fix in review.", next_action: "Check the fix PR and reply to Nafis" };
 
 test("without a summary the result is stale", async () => {
-  const { db } = await fresh();
-  assert.equal(upsertSlackTask(db, BASE, NOW).summary_stale, true);
+  assert.equal((await upsertSlackTask(await fresh(), BASE, NOW)).summary_stale, true);
 });
 
 test("with a summary it is current and the row holds both texts", async () => {
-  const { db } = await fresh();
-  const r = upsertSlackTask(db, { ...BASE, ...SUMMARY }, NOW);
+  const root = await fresh();
+  const r = await upsertSlackTask(root, { ...BASE, ...SUMMARY }, NOW);
   assert.equal(r.summary_stale, false);
-  const [row] = rows(db);
+  const [row] = await rows(root);
   assert.equal(row.summary, SUMMARY.summary);
   assert.equal(row.next_action, SUMMARY.next_action);
   assert.equal(row.summary_replies, 0);
 });
 
 test("new replies make it stale but keep the old text", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, { ...BASE, ...SUMMARY }, NOW);
-  const r = upsertSlackTask(db, { ...BASE, replies: 3 }, NOW);
+  const root = await fresh();
+  await upsertSlackTask(root, { ...BASE, ...SUMMARY }, NOW);
+  const r = await upsertSlackTask(root, { ...BASE, replies: 3 }, NOW);
   assert.equal(r.summary_stale, true);
-  const [row] = rows(db);
+  const [row] = await rows(root);
   assert.equal(row.summary, SUMMARY.summary);
   assert.equal(row.summary_replies, 0);
 });
 
 test("a second call with the same replies stays current", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, { ...BASE, ...SUMMARY }, NOW);
-  assert.equal(upsertSlackTask(db, BASE, NOW).summary_stale, false);
+  const root = await fresh();
+  await upsertSlackTask(root, { ...BASE, ...SUMMARY }, NOW);
+  assert.equal((await upsertSlackTask(root, BASE, NOW)).summary_stale, false);
 });
 
-test("a summary without a next action stores NULL for it", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, { ...BASE, summary: "Done and dusted." }, NOW);
-  assert.equal(rows(db)[0].next_action, null);
+test("a summary without a next action stores none", async () => {
+  const root = await fresh();
+  await upsertSlackTask(root, { ...BASE, summary: "Done and dusted." }, NOW);
+  assert.equal((await rows(root))[0].next_action, null);
 });
 
 test("rejects a next action without a summary, over-long or empty texts, and writes nothing", async () => {
-  const { db } = await fresh();
+  const root = await fresh();
   const bad: Partial<UpsertInput>[] = [
     { next_action: "Do it" },
     { summary: "x".repeat(301) },
@@ -204,138 +224,207 @@ test("rejects a next action without a summary, over-long or empty texts, and wri
     { summary: "" },
     { summary: "ok", next_action: "" },
   ];
-  for (const b of bad) assert.throws(() => upsertSlackTask(db, { ...BASE, ...b }, NOW), Error);
-  assert.equal(rows(db).length, 0);
+  for (const b of bad) await assert.rejects(upsertSlackTask(root, { ...BASE, ...b }, NOW), Error);
+  assert.equal((await rows(root)).length, 0);
 });
 
 test("an archived row reports summary_stale false and writes nothing", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, BASE, NOW);
-  db.exec("UPDATE tasks SET archived = 1");
-  const r = upsertSlackTask(db, { ...BASE, ...SUMMARY }, NOW);
+  const root = await fresh();
+  await upsertSlackTask(root, BASE, NOW);
+  await archive(root);
+  const r = await upsertSlackTask(root, { ...BASE, ...SUMMARY }, NOW);
   assert.equal(r.action, "archived");
   assert.equal(r.summary_stale, false);
-  assert.equal(rows(db)[0].summary, null);
+  assert.equal((await rows(root))[0].summary, null);
 });
 
-function addTag(db: DatabaseSync, id: string, kind: string, columns: string[], slackList = "none"): void {
-  db.prepare("INSERT INTO tags (id, name, kind, slack_list, reactions, columns, position) VALUES (?,?,?,?,?,?,9)")
-    .run(id, id, kind, slackList, "[]", JSON.stringify(columns));
-}
-
 test("the same thread under two tags is two independent cards", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, BASE, NOW);
-  upsertSlackTask(db, { ...BASE, tag: "saved" }, NOW);
-  assert.equal(rows(db).length, 2);
-  db.exec("UPDATE tasks SET status = 'Blocked' WHERE tag = 'todo'");
-  db.exec("UPDATE tasks SET archived = 1 WHERE tag = 'saved'");
-  assert.equal(upsertSlackTask(db, { ...BASE, replies: 4 }, NOW).action, "updated");
-  assert.equal(upsertSlackTask(db, { ...BASE, tag: "saved", replies: 4 }, NOW).action, "archived");
-  const byTag = Object.fromEntries(rows(db).map((r) => [r.tag as string, r]));
-  assert.equal(byTag.todo.status, "Blocked");
-  assert.equal(byTag.todo.replies, 4);
-  assert.equal(byTag.saved.replies, 0);
+  const root = await fresh();
+  await upsertSlackTask(root, BASE, NOW);
+  await upsertSlackTask(root, { ...BASE, tag: "saved" }, NOW);
+  await edit(root, "todo", { op: "setStatus", channel_id: BASE.channel_id, thread_ts: "1794536057.965929", status: "Blocked" });
+  await archive(root, "saved");
+  assert.equal((await upsertSlackTask(root, { ...BASE, replies: 4 }, NOW)).action, "updated");
+  assert.equal((await upsertSlackTask(root, { ...BASE, tag: "saved", replies: 4 }, NOW)).action, "archived");
+  const todo = (await rows(root))[0];
+  const saved = (await rows(root, "saved"))[0];
+  assert.equal(todo.status, "Blocked");
+  assert.equal(todo.replies, 4);
+  assert.equal(saved.replies, 0);
 });
 
 test("an unknown tag throws and writes nothing", async () => {
-  const { db } = await fresh();
-  assert.throws(() => upsertSlackTask(db, { ...BASE, tag: "nope" }, NOW), /nope/);
-  assert.equal(rows(db).length, 0);
+  const root = await fresh();
+  await assert.rejects(upsertSlackTask(root, { ...BASE, tag: "nope" }, NOW), /Unknown tag "nope"/);
+  assert.deepEqual((await readdir(join(root, "tasks"))).sort(), ["saved.md", "todo.md"]);
 });
 
-test("a list tag stores NULL replies when omitted, an empty status, and is stale until summarized", async () => {
-  const { db } = await fresh();
+test("a tag id that is not a plain file name is an unknown tag", async () => {
+  const root = await fresh();
+  await assert.rejects(upsertSlackTask(root, { ...BASE, tag: "../todo" }, NOW), /Unknown tag/);
+});
+
+test("a list tag stores no replies, an empty status, and is stale until summarized", async () => {
+  const root = await fresh();
   const { replies: _omitted, ...noReplies } = BASE;
-  const first = upsertSlackTask(db, { ...noReplies, tag: "saved" }, NOW);
+  const first = await upsertSlackTask(root, { ...noReplies, tag: "saved" }, NOW);
   assert.equal(first.summary_stale, true);
-  const [row] = rows(db);
+  const [row] = await rows(root, "saved");
   assert.equal(row.replies, null);
   assert.equal(row.replies_at_tag, null);
   assert.equal(row.status, "");
-  const done = upsertSlackTask(db, { ...noReplies, tag: "saved", summary: "A saved note." }, NOW);
+  const done = await upsertSlackTask(root, { ...noReplies, tag: "saved", summary: "A saved note." }, NOW);
   assert.equal(done.summary_stale, false);
-  assert.equal(upsertSlackTask(db, { ...noReplies, tag: "saved" }, NOW).summary_stale, false);
+  assert.equal((await upsertSlackTask(root, { ...noReplies, tag: "saved" }, NOW)).summary_stale, false);
 });
 
 test("next_action on a list tag is rejected and writes nothing", async () => {
-  const { db } = await fresh();
-  assert.throws(() => upsertSlackTask(db, { ...BASE, tag: "saved", summary: "S", next_action: "N" }, NOW), /list/);
-  assert.equal(rows(db).length, 0);
+  const root = await fresh();
+  await assert.rejects(upsertSlackTask(root, { ...BASE, tag: "saved", summary: "S", next_action: "N" }, NOW), /list/);
+  assert.equal((await rows(root, "saved")).length, 0);
 });
 
 test("a board tag without replies is rejected", async () => {
-  const { db } = await fresh();
+  const root = await fresh();
   const { replies: _omitted, ...noReplies } = BASE;
-  assert.throws(() => upsertSlackTask(db, noReplies, NOW), /replies/);
-  assert.equal(rows(db).length, 0);
+  await assert.rejects(upsertSlackTask(root, noReplies, NOW), /replies/);
+  assert.equal((await rows(root)).length, 0);
 });
 
 test("a new board card starts in Todo whatever the tag's stored columns are", async () => {
-  const { db } = await fresh();
-  addTag(db, "review", "board", ["Open", "Done"]);
-  upsertSlackTask(db, { ...BASE, tag: "review" }, NOW);
-  assert.equal(rows(db)[0].status, "Todo");
+  const root = await fresh({ tags: [tagMeta("review", { columns: ["Open", "Done"] })] });
+  await upsertSlackTask(root, { ...BASE, tag: "review" }, NOW);
+  assert.equal((await rows(root, "review"))[0].status, "Todo");
 });
 
-import { getSlackTask } from "../src/slacktasks.ts";
+const OTHER = { message_ts: "1794540000.000100", permalink: "https://amartha.slack.com/archives/C07R08WFC81/p1794540000000100" };
 
 test("new cards get consecutive numbers across tags and keep them on update", async () => {
-  const { db } = await fresh();
-  const a = upsertSlackTask(db, BASE, NOW);
-  const b = upsertSlackTask(db, { ...BASE, tag: "saved" }, NOW);
-  const c = upsertSlackTask(db, { ...BASE, message_ts: "1794540000.000100", permalink: "https://amartha.slack.com/archives/C07R08WFC81/p1794540000000100" }, NOW);
+  const root = await fresh();
+  const a = await upsertSlackTask(root, BASE, NOW);
+  const b = await upsertSlackTask(root, { ...BASE, tag: "saved" }, NOW);
+  const c = await upsertSlackTask(root, { ...BASE, ...OTHER }, NOW);
   assert.deepEqual([a.number, b.number, c.number], [1, 2, 3]);
-  assert.equal(upsertSlackTask(db, { ...BASE, replies: 5 }, NOW).number, 1);
-  assert.equal(rows(db).find((r) => r.tag === "todo" && r.thread_ts === "1794536057.965929")!.number, 1);
+  assert.equal((await upsertSlackTask(root, { ...BASE, replies: 5 }, NOW)).number, 1);
+  assert.equal((await rows(root)).find((r) => r.thread_ts === "1794536057.965929")!.number, 1);
 });
 
 test("an archived card reports its number and a gap is never reused", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, BASE, NOW);
-  db.exec("UPDATE tasks SET archived = 1");
-  assert.equal(upsertSlackTask(db, BASE, NOW).number, 1);
-  const next = upsertSlackTask(db, { ...BASE, tag: "saved" }, NOW);
-  assert.equal(next.number, 2);
+  const root = await fresh();
+  await upsertSlackTask(root, BASE, NOW);
+  await archive(root);
+  assert.equal((await upsertSlackTask(root, BASE, NOW)).number, 1);
+  assert.equal((await upsertSlackTask(root, { ...BASE, tag: "saved" }, NOW)).number, 2);
+});
+
+test("a new number counts hand-written and fenced-out headings like the app does", async () => {
+  const root = await fresh();
+  await writeFile(tagFile(root, "saved"), (await readFile(tagFile(root, "saved"), "utf8")) + "\n## #7 hand written, no fields\n\n```\n## #99 inside a fence\n```\n");
+  assert.equal((await upsertSlackTask(root, BASE, NOW)).number, 8);
 });
 
 test("getSlackTask returns the card with its tag name, or undefined", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, { ...BASE, summary: "Waiting on vendor.", next_action: "Ping vendor" }, NOW);
-  const task = getSlackTask(db, 1)!;
+  const root = await fresh();
+  await upsertSlackTask(root, { ...BASE, summary: "Waiting on vendor.", next_action: "Ping vendor" }, NOW);
+  const task = (await getSlackTask(root, 1))!;
   assert.equal(task.number, 1);
   assert.equal(task.tag, "todo");
-  assert.equal(task.tag_name, "To-do");
+  assert.equal(task.tag_name, "Queue");
   assert.equal(task.status, "Todo");
   assert.equal(task.summary, "Waiting on vendor.");
   assert.equal(task.next_action, "Ping vendor");
   assert.equal(task.permalink, ROOT_LINK);
   assert.equal(task.archived, false);
-  assert.equal(getSlackTask(db, 99), undefined);
+  assert.equal(await getSlackTask(root, 99), undefined);
+});
+
+test("getSlackTask searches only the vault it is given", async () => {
+  const a = await fresh();
+  const b = await fresh();
+  await upsertSlackTask(a, BASE, NOW);
+  assert.equal(await getSlackTask(b, 1), undefined);
 });
 
 test("reactions are stored on a new card and replaced on update; leaving them out keeps them", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, { ...BASE, reactions: ["loading"] }, NOW);
-  assert.equal(rows(db)[0].reactions, '["loading"]');
-  upsertSlackTask(db, { ...BASE, reactions: ["loading", "ticket"] }, NOW);
-  assert.equal(rows(db)[0].reactions, '["loading","ticket"]');
-  upsertSlackTask(db, { ...BASE, replies: 2 }, NOW);
-  assert.equal(rows(db)[0].reactions, '["loading","ticket"]');
+  const root = await fresh();
+  await upsertSlackTask(root, { ...BASE, reactions: ["loading"] }, NOW);
+  assert.deepEqual((await rows(root))[0].reactions, ["loading"]);
+  await upsertSlackTask(root, { ...BASE, reactions: ["loading", "ticket"] }, NOW);
+  assert.deepEqual((await rows(root))[0].reactions, ["loading", "ticket"]);
+  await upsertSlackTask(root, { ...BASE, replies: 2 }, NOW);
+  assert.deepEqual((await rows(root))[0].reactions, ["loading", "ticket"]);
 });
 
 test("reaction names must be plain emoji names", async () => {
-  const { db } = await fresh();
+  const root = await fresh();
   for (const bad of [[""], [":loading:"], ["a b"], "loading"]) {
-    assert.throws(() => upsertSlackTask(db, { ...BASE, reactions: bad as unknown as string[] }, NOW), /reactions/);
+    await assert.rejects(upsertSlackTask(root, { ...BASE, reactions: bad as unknown as string[] }, NOW), /reactions/);
   }
-  assert.equal(rows(db).length, 0);
+  assert.equal((await rows(root)).length, 0);
 });
 
 test("get_slack_task returns the reactions as a list", async () => {
-  const { db } = await fresh();
-  upsertSlackTask(db, { ...BASE, reactions: ["ticket"] }, NOW);
-  upsertSlackTask(db, { ...BASE, thread_ts: "1794536057.111111", message_ts: "1794536057.111111", permalink: BASE.permalink.replace("965929", "111111") }, NOW);
-  assert.deepEqual(getSlackTask(db, 1)?.reactions, ["ticket"]);
-  assert.deepEqual(getSlackTask(db, 2)?.reactions, []);
+  const root = await fresh();
+  await upsertSlackTask(root, { ...BASE, reactions: ["ticket"] }, NOW);
+  await upsertSlackTask(root, { ...BASE, thread_ts: "1794536057.111111", message_ts: "1794536057.111111", permalink: BASE.permalink.replace("965929", "111111") }, NOW);
+  assert.deepEqual((await getSlackTask(root, 1))?.reactions, ["ticket"]);
+  assert.deepEqual((await getSlackTask(root, 2))?.reactions, []);
+});
+
+test("upsertTouchesOnlyItsTagFile", async () => {
+  const root = await fresh();
+  const saved = await readFile(tagFile(root, "saved"), "utf8");
+  await upsertSlackTask(root, BASE, NOW);
+  assert.equal(await readFile(tagFile(root, "saved"), "utf8"), saved);
+  assert.deepEqual((await readdir(join(root, "tasks"))).sort(), ["saved.md", "todo.md"]);
+});
+
+test("upsertReReadsFile: a hand edit made between two upserts survives the second", async () => {
+  const root = await fresh();
+  await upsertSlackTask(root, BASE, NOW);
+  const text = (await readFile(tagFile(root), "utf8")).replace("- status: Todo", "- status: Blocked") + "\nMy own note about this.\n";
+  await writeFile(tagFile(root), text);
+  await upsertSlackTask(root, { ...BASE, replies: 2 }, NOW);
+  const after = await readFile(tagFile(root), "utf8");
+  assert.match(after, /- status: Blocked/);
+  assert.match(after, /My own note about this\./);
+  assert.equal((await rows(root))[0].replies, 2);
+});
+
+test("upsertKeepsUserLines: hand-written lines in the block and the file are kept", async () => {
+  const root = await fresh();
+  await upsertSlackTask(root, { ...BASE, ...SUMMARY }, NOW);
+  const first = await readFile(tagFile(root), "utf8");
+  const edited = first.replace(/\n$/, "") + "\n\nUser paragraph stays.\n\n## #50 Hand written block\n- channel: C9\n";
+  await writeFile(tagFile(root), edited.replace("\n## #1 ", "\n<!-- mine -->\n\n## #1 "));
+  await upsertSlackTask(root, { ...BASE, replies: 5 }, NOW);
+  const after = await readFile(tagFile(root), "utf8");
+  assert.match(after, /User paragraph stays\./);
+  assert.match(after, /## #50 Hand written block\n- channel: C9\n/);
+  assert.match(after, /<!-- mine -->/);
+  assert.match(after, /Summary: Vendor confirmed/);
+});
+
+test("worksInNonGitVault", async () => {
+  const root = await fresh({ git: false });
+  assert.equal((await upsertSlackTask(root, BASE, NOW)).action, "created");
+  assert.equal((await rows(root)).length, 1);
+});
+
+test("writesNoGitCommit", async () => {
+  const root = await fresh({ git: true });
+  const log = () => execFileSync("git", ["log", "--oneline"], { cwd: root, encoding: "utf8" });
+  const before = log();
+  await upsertSlackTask(root, BASE, NOW);
+  await upsertSlackTask(root, { ...BASE, replies: 3 }, NOW);
+  assert.equal(log(), before);
+  assert.match(execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }), /tasks/);
+});
+
+test("a vault without a tasks folder has no tags", async () => {
+  const root = (await makeVault({})).path;
+  await assert.rejects(upsertSlackTask(root, BASE, NOW), /Unknown tag "todo"/);
+  assert.equal(await getSlackTask(root, 1), undefined);
+  await mkdir(join(root, "tasks"));
+  assert.equal(await getSlackTask(root, 1), undefined);
 });

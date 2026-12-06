@@ -1,11 +1,11 @@
 ---
 name: sync-slack-tasks
-description: Sync Slack threads into the Sequence tasks database, for all tags or only the ones named (reactions, Slack Saved). Use when the user says "sync my slack tasks", "sync my saved", "sync the <tag> tag", or asks to refresh their Slack task list or one task by number ("sync task #12").
+description: Sync Slack threads into the Sequence vault's tasks files, for all tags or only the ones named (reactions, Slack Saved). Use when the user says "sync my slack tasks", "sync my saved", "sync the <tag> tag", or asks to refresh their Slack task list or one task by number ("sync task #12").
 ---
 
 # Sync Slack tasks
 
-Copies Slack threads into the Sequence tasks database through the `sequence-vaults` MCP tools `list_slack_tags` and `upsert_slack_task`. Read-only on Slack.
+Copies Slack threads into the `tasks/` files of a Sequence vault (one `tasks/<tag id>.md` per tag) through the `sequence-vaults` MCP tools `list_slack_tags`, `upsert_slack_task` and `get_slack_task`. Read-only on Slack. The tools use the vault Sequence last had open; when the user names a vault, pass it as `vault` on every call. They never git-commit.
 
 ## Rules
 

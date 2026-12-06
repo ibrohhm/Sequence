@@ -72,23 +72,60 @@ const SLACK = {
   last_reply: "1794536057.965929",
 };
 
-test("upsert_slack_task round trip: created then updated", async () => {
-  const db = join(await mkdtemp(join(tmpdir(), "srv-db-")), "slack-tasks.db");
-  const client = await connect(await vaultsFile([]), db);
+const TODO_FILE = "---\ntag: Queue\nkind: board\nslack_list: todo\nreactions: loading, loading1\ncolumns: Todo, In progress, Blocked, Done\nposition: 0\nbuiltin: true\n---\n";
+const SAVED_FILE = "---\ntag: Saved\nkind: list\nslack_list: saved\nreactions:\ncolumns:\nposition: 1\nbuiltin: true\n---\n";
+
+async function slackClient(opts: { lastOpened?: boolean } = { lastOpened: true }): Promise<{ client: Client; root: string }> {
+  const v = await makeVault({ "tasks/todo.md": TODO_FILE, "tasks/saved.md": SAVED_FILE });
+  return { client: await connect(await vaultsFile([v], opts.lastOpened === false ? undefined : v.id)), root: v.path };
+}
+
+test("upsert_slack_task round trip: created then updated, in the last opened vault", async () => {
+  const { client, root } = await slackClient();
   try {
     const first = JSON.parse(text(await client.callTool({ name: "upsert_slack_task", arguments: SLACK })));
     assert.equal(first.action, "created");
     const second = JSON.parse(text(await client.callTool({ name: "upsert_slack_task", arguments: { ...SLACK, replies: 2 } })));
     assert.equal(second.action, "updated");
     assert.equal(second.thread_ts, "1794536057.965929");
+    assert.match(await readFile(join(root, "tasks", "todo.md"), "utf8"), /## #1 Store internal_account_number/);
+  } finally {
+    await client.close();
+  }
+});
+
+test("the vault argument picks the vault by name, ahead of lastOpened", async () => {
+  const a = await makeVault({ "tasks/todo.md": TODO_FILE }, { name: "alpha" });
+  const b = await makeVault({ "tasks/todo.md": TODO_FILE }, { name: "beta" });
+  const client = await connect(await vaultsFile([a, b], a.id));
+  try {
+    await client.callTool({ name: "upsert_slack_task", arguments: { ...SLACK, vault: "beta" } });
+    assert.doesNotMatch(await readFile(join(a.path, "tasks", "todo.md"), "utf8"), /## #1/);
+    assert.match(await readFile(join(b.path, "tasks", "todo.md"), "utf8"), /## #1/);
+    const got = JSON.parse(text(await client.callTool({ name: "get_slack_task", arguments: { number: 1, vault: "beta" } })));
+    assert.equal(got.tag, "todo");
+    const none = await client.callTool({ name: "get_slack_task", arguments: { number: 1 } });
+    assert.equal((none as { isError?: boolean }).isError, true);
+  } finally {
+    await client.close();
+  }
+});
+
+test("task tools without vault and without lastOpened ask to open a vault", async () => {
+  const { client } = await slackClient({ lastOpened: false });
+  try {
+    for (const [name, args] of [["list_slack_tags", {}], ["get_slack_task", { number: 1 }], ["upsert_slack_task", SLACK]] as const) {
+      const r = await client.callTool({ name, arguments: args });
+      assert.equal((r as { isError?: boolean }).isError, true, name);
+      assert.equal(text(r), "Open a vault in Sequence or pass vault");
+    }
   } finally {
     await client.close();
   }
 });
 
 test("upsert_slack_task with bad input returns an error and the server stays alive", async () => {
-  const db = join(await mkdtemp(join(tmpdir(), "srv-db-")), "slack-tasks.db");
-  const client = await connect(await vaultsFile([]), db);
+  const { client } = await slackClient();
   try {
     const bad = await client.callTool({ name: "upsert_slack_task", arguments: { ...SLACK, replies: -1 } });
     assert.equal((bad as { isError?: boolean }).isError, true);
@@ -101,8 +138,7 @@ test("upsert_slack_task with bad input returns an error and the server stays ali
 });
 
 test("upsert_slack_task reports summary_stale then accepts a summary", async () => {
-  const db = join(await mkdtemp(join(tmpdir(), "srv-db-")), "slack-tasks.db");
-  const client = await connect(await vaultsFile([]), db);
+  const { client } = await slackClient();
   try {
     const first = JSON.parse(text(await client.callTool({ name: "upsert_slack_task", arguments: SLACK })));
     assert.equal(first.summary_stale, true);
@@ -116,9 +152,8 @@ test("upsert_slack_task reports summary_stale then accepts a summary", async () 
   }
 });
 
-test("list_slack_tags returns the seeded tags", async () => {
-  const db = join(await mkdtemp(join(tmpdir(), "srv-db-")), "slack-tasks.db");
-  const client = await connect(await vaultsFile([]), db);
+test("list_slack_tags returns the vault's tag files", async () => {
+  const { client } = await slackClient();
   try {
     const tags = JSON.parse(text(await client.callTool({ name: "list_slack_tags", arguments: {} })));
     assert.deepEqual(tags.map((t: { id: string }) => t.id), ["todo", "saved"]);
@@ -131,8 +166,7 @@ test("list_slack_tags returns the seeded tags", async () => {
 });
 
 test("get_slack_task returns a card by the number upsert reported, and errors for an unknown number", async () => {
-  const db = join(await mkdtemp(join(tmpdir(), "srv-db-")), "slack-tasks.db");
-  const client = await connect(await vaultsFile([]), db);
+  const { client } = await slackClient();
   try {
     const made = JSON.parse(text(await client.callTool({ name: "upsert_slack_task", arguments: { ...SLACK, summary: "Waiting on vendor.", next_action: "Ping vendor" } })));
     assert.equal(made.number, 1);

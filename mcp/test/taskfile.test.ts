@@ -183,3 +183,9 @@ test("setTagInsertsMissingKeysInOrder", () => {
   const output = applyTaskOp({ op: "setTag", tag: t }, input);
   assert.equal(output, "---\ntag: A\nkind: list\nslack_list: saved\nreactions: r\ncolumns: Todo\nposition: 3\nbuiltin: true\n---\n\n## #1 X\n");
 });
+
+test("setThread changes only the thread line of the block", () => {
+  const input = "---\ntag: A\n---\n\n## #1 X\n- channel: C1\n- thread: 1.1\n- status: Todo\n\nmine\n";
+  const output = applyTaskOp({ op: "setThread", channel_id: "C1", thread_ts: "1.1", to: "2.2" }, input);
+  assert.equal(output, input.replace("thread: 1.1", "thread: 2.2"));
+});

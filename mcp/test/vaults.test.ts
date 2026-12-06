@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { loadVaults, pickVault } from "../src/vaults.ts";
+import { defaultVault, loadLastOpened, loadVaults, pickVault } from "../src/vaults.ts";
 import { VaultError } from "../src/errors.ts";
 import { makeVault, vaultsFile } from "./helpers.ts";
 
@@ -37,4 +37,24 @@ test("pickVault matches name ignoring case", async () => {
 test("pickVault returns the only vault when no name is given", async () => {
   const a = await makeVault({}, { name: "alpha" });
   assert.equal(pickVault([a]).name, "alpha");
+});
+
+test("defaultVault returns the vault whose id is lastOpened", async () => {
+  const a = await makeVault({}, { name: "alpha" });
+  const b = await makeVault({}, { name: "beta" });
+  assert.equal(defaultVault([a, b], "beta").name, "beta");
+});
+
+test("defaultVault without a usable lastOpened asks to open a vault", async () => {
+  const a = await makeVault({}, { name: "alpha" });
+  for (const last of [undefined, "gone"]) {
+    assert.throws(() => defaultVault([a], last), (e: Error) => e instanceof VaultError && e.message === "Open a vault in Sequence or pass vault");
+  }
+});
+
+test("loadLastOpened reads lastOpened and is undefined when absent or unreadable", async () => {
+  const a = await makeVault({}, { name: "alpha" });
+  assert.equal(await loadLastOpened(await vaultsFile([a], "alpha")), "alpha");
+  assert.equal(await loadLastOpened(await vaultsFile([a])), undefined);
+  assert.equal(await loadLastOpened("/nonexistent/vaults.json"), undefined);
 });

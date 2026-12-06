@@ -37,6 +37,7 @@ export interface TaskFileContent { tag: TagMeta; tasks: TaskRecord[]; unreadable
 export type TaskFileOp =
   | { op: "setStatus"; channel_id: string; thread_ts: string; status: string }
   | { op: "setArchived"; channel_id: string; thread_ts: string; archived: boolean }
+  | { op: "setThread"; channel_id: string; thread_ts: string; to: string }
   | { op: "setTag"; tag: TagMeta }
   | { op: "upsert"; task: TaskRecord }
   | { op: "append"; task: TaskRecord };
@@ -390,6 +391,9 @@ export function applyTaskOp(op: TaskFileOp, text: string): string {
       break;
     case "setArchived":
       doc.edit(op.channel_id, op.thread_ts, (block, nl) => setField(block, "archived", op.archived ? "true" : "false", nl));
+      break;
+    case "setThread":
+      doc.edit(op.channel_id, op.thread_ts, (block, nl) => setField(block, "thread", op.to, nl));
       break;
     case "upsert":
       doc.edit(op.task.channel_id, op.task.thread_ts, (block, nl, atEOF) => rewrite(block, op.task, atEOF, nl));

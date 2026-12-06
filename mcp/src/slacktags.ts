@@ -1,25 +1,31 @@
-import type { DatabaseSync } from "node:sqlite";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { parseTaskFile, type TagMeta, type TaskFileContent } from "./taskfile.ts";
 
-export type TagRow = {
-  id: string;
-  name: string;
-  kind: "board" | "list";
-  slack_list: "none" | "todo" | "saved";
-  reactions: string[];
-  columns: string[];
-};
+export type TagRow = Omit<TagMeta, "position" | "builtin">;
 
-type RawTag = Omit<TagRow, "reactions" | "columns"> & { reactions: string; columns: string };
+export type TagFile = TaskFileContent & { text: string };
 
-function parse(tag: RawTag): TagRow {
-  return { id: tag.id, name: tag.name, kind: tag.kind, slack_list: tag.slack_list, reactions: JSON.parse(tag.reactions), columns: JSON.parse(tag.columns) };
+/** Every tag file of the vault with a `tag:` line, ordered by position then id. */
+export async function readTagFiles(root: string): Promise<TagFile[]> {
+  let names: string[];
+  try {
+    names = await readdir(join(root, "tasks"));
+  } catch {
+    return [];
+  }
+  const files: TagFile[] = [];
+  for (const name of names.filter((n) => n.endsWith(".md") && !n.startsWith(".")).sort()) {
+    const text = await readFile(join(root, "tasks", name), "utf8").catch(() => undefined);
+    const content = text === undefined ? null : parseTaskFile(text, name.slice(0, -3));
+    if (content) files.push({ ...content, text: text! });
+  }
+  return files.sort((a, b) => a.tag.position - b.tag.position || (a.tag.id < b.tag.id ? -1 : a.tag.id > b.tag.id ? 1 : 0));
 }
 
-export function listSlackTags(db: DatabaseSync): TagRow[] {
-  return (db.prepare("SELECT id, name, kind, slack_list, reactions, columns FROM tags ORDER BY position, id").all() as RawTag[]).map(parse);
-}
+const row = ({ id, name, kind, slack_list, reactions, columns }: TagMeta): TagRow => ({ id, name, kind, slack_list, reactions, columns });
 
-export function getSlackTag(db: DatabaseSync, id: string): TagRow | undefined {
-  const row = db.prepare("SELECT id, name, kind, slack_list, reactions, columns FROM tags WHERE id = ?").get(id) as RawTag | undefined;
-  return row && parse(row);
+/** The vault's tags in page order. */
+export async function listSlackTags(root: string): Promise<TagRow[]> {
+  return (await readTagFiles(root)).map((f) => row(f.tag));
 }

@@ -1,6 +1,8 @@
-import type { DatabaseSync } from "node:sqlite";
+import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { STANDARD_COLUMNS } from "./slackdb.ts";
-import { getSlackTag } from "./slacktags.ts";
+import { readTagFiles } from "./slacktags.ts";
+import { applyTaskOp, parseTaskFile, type TaskRecord } from "./taskfile.ts";
 
 export type UpsertInput = {
   tag: string;
@@ -18,8 +20,6 @@ export type UpsertInput = {
 };
 
 export type UpsertResult = { action: "created" | "updated" | "archived"; channel_id: string; thread_ts: string; summary_stale: boolean; number: number | null };
-
-type Row = { archived: number } | undefined;
 
 function iso(date: Date): string {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -63,73 +63,94 @@ function validate(input: UpsertInput): URL {
   }
 }
 
-export function upsertSlackTask(db: DatabaseSync, input: UpsertInput, now: Date = new Date()): UpsertResult {
+async function highestNumber(root: string): Promise<number> {
+  let highest = 0;
+  let names: string[] = [];
+  try {
+    names = await readdir(join(root, "tasks"));
+  } catch {
+    return 0;
+  }
+  for (const name of names.filter((n) => n.endsWith(".md") && !n.startsWith("."))) {
+    const text = await readFile(join(root, "tasks", name), "utf8").catch(() => "");
+    let fenced = false;
+    for (const line of text.split(/\r\n|[\n\r\u000B\u000C\u0085\u2028\u2029]/)) {
+      if (line.trim().startsWith("```")) { fenced = !fenced; continue; }
+      const digits = !fenced && line.startsWith("## #") ? /^[0-9]+/.exec(line.slice(4))?.[0] : undefined;
+      if (digits) highest = Math.max(highest, Number(digits));
+    }
+  }
+  return highest;
+}
+
+async function save(file: string, text: string): Promise<void> {
+  const temp = `${file}.${process.pid}.tmp`;
+  await writeFile(temp, text);
+  await rename(temp, file);
+}
+
+/** Creates or updates one thread's task in its tag file under the vault's tasks folder; no git commit. */
+export async function upsertSlackTask(root: string, input: UpsertInput, now: Date = new Date()): Promise<UpsertResult> {
   const link = validate(input);
   const lastReply = lastReplyIso(input.last_reply);
-  const reactions = input.reactions === undefined ? null : JSON.stringify(input.reactions);
   const threadTs = input.thread_ts !== undefined ? input.thread_ts : (link.searchParams.get("thread_ts") ?? input.message_ts);
   if (!SLACK_TS.test(threadTs)) throw new Error(`thread_ts must look like 1794536057.965929: ${threadTs}`);
-  const root = `${link.origin}/archives/${input.channel_id}/p${threadTs.replace(".", "")}`;
+  const permalink = `${link.origin}/archives/${input.channel_id}/p${threadTs.replace(".", "")}`;
   const channel = input.channel_id;
   const synced = iso(now);
-  const result = (action: UpsertResult["action"], ts: string, stale = false): UpsertResult => ({ action, channel_id: channel, thread_ts: ts, summary_stale: stale, number: numberOf(ts) });
-  const numberOf = (ts: string): number | null =>
-    ((db.prepare("SELECT number FROM tasks WHERE tag = ? AND channel_id = ? AND thread_ts = ?").get(tagId, channel, ts) as { number: number | null } | undefined)?.number) ?? null;
-  const tagId = input.tag;
-  const staleSql = (list: boolean) =>
-    `SELECT (${list ? "summary IS NULL" : "summary IS NULL OR summary_replies IS NOT replies"}) AS stale FROM tasks WHERE tag = ? AND channel_id = ? AND thread_ts = ?`;
+  const unknown = new Error(`Unknown tag "${input.tag}"`);
+  if (/[\\/]/.test(input.tag) || input.tag.startsWith(".")) throw unknown;
 
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const tag = getSlackTag(db, tagId);
-    if (!tag) throw new Error(`Unknown tag "${tagId}"`);
-    const isList = tag.kind === "list";
-    if (isList && input.next_action !== undefined) throw new Error("next_action is not used on list tags");
-    if (!isList && input.replies === undefined) throw new Error("replies is required for a board tag");
-    const replies = input.replies ?? null;
-    const nextNumber = () => (db.prepare("SELECT COALESCE(MAX(number), 0) + 1 AS n FROM tasks").get() as { n: number }).n;
-    const stale = (ts: string) => (db.prepare(staleSql(isList)).get(tagId, channel, ts) as { stale: number }).stale === 1;
-    const find = (ts: string) => db.prepare("SELECT archived FROM tasks WHERE tag = ? AND channel_id = ? AND thread_ts = ?").get(tagId, channel, ts) as Row;
-    let row = find(threadTs);
-    if (!row && input.message_ts !== threadTs) {
-      const alt = find(input.message_ts);
-      if (alt?.archived) {
-        db.exec("COMMIT");
-        return result("archived", input.message_ts);
-      }
-      if (alt) {
-        db.prepare("UPDATE tasks SET thread_ts = ? WHERE tag = ? AND channel_id = ? AND thread_ts = ?").run(threadTs, tagId, channel, input.message_ts);
-        row = alt;
-      }
+  const highest = await highestNumber(root);
+  const file = join(root, "tasks", `${input.tag}.md`);
+  const text = await readFile(file, "utf8").catch(() => undefined);
+  const content = text === undefined ? null : parseTaskFile(text, input.tag);
+  if (text === undefined || !content) throw unknown;
+  const isList = content.tag.kind === "list";
+  if (isList && input.next_action !== undefined) throw new Error("next_action is not used on list tags");
+  if (!isList && input.replies === undefined) throw new Error("replies is required for a board tag");
+  const replies = input.replies ?? null;
+  const result = (action: UpsertResult["action"], ts: string, task: TaskRecord | undefined): UpsertResult => ({
+    action, channel_id: channel, thread_ts: ts, number: task?.number ?? null,
+    summary_stale: task !== undefined && action !== "archived" && (task.summary === null || (!isList && task.summary_replies !== task.replies)),
+  });
+  const find = (ts: string) => content.tasks.find((t) => t.channel_id === channel && t.thread_ts === ts);
+
+  let current = text;
+  let row = find(threadTs);
+  if (!row && input.message_ts !== threadTs) {
+    const alt = find(input.message_ts);
+    if (alt?.archived) return result("archived", input.message_ts, alt);
+    if (alt) {
+      current = applyTaskOp({ op: "setThread", channel_id: channel, thread_ts: input.message_ts, to: threadTs }, current);
+      row = alt;
     }
-    if (row?.archived) {
-      db.exec("COMMIT");
-      return result("archived", threadTs);
-    }
-    if (row) {
-      const withSummary = input.summary !== undefined;
-      db.prepare(`UPDATE tasks SET permalink = ?, channel_name = ?, snippet = ?, replies = ?, last_reply = ?, synced = ?,
-                  replies_at_tag = COALESCE(replies_at_tag, ?), number = COALESCE(number, ?), reactions = COALESCE(?, reactions)${withSummary ? ", summary = ?, next_action = ?, summary_replies = ?" : ""}
-                  WHERE tag = ? AND channel_id = ? AND thread_ts = ?`)
-        .run(root, input.channel_name, input.snippet, replies, lastReply, synced, replies, nextNumber(), reactions,
-          ...(withSummary ? [input.summary!, input.next_action ?? null, replies] : []), tagId, channel, threadTs);
-      const isStale = stale(threadTs);
-      db.exec("COMMIT");
-      return result("updated", threadTs, isStale);
-    }
-    db.prepare(`INSERT INTO tasks (tag, channel_id, thread_ts, permalink, channel_name, snippet, replies, replies_at_tag, last_reply, tagged, synced,
-                                   summary, next_action, summary_replies, status, number, reactions)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(tagId, channel, threadTs, root, input.channel_name, input.snippet, replies, replies, lastReply, iso(now).slice(0, 10), synced,
-        input.summary ?? null, input.summary !== undefined ? (input.next_action ?? null) : null, input.summary !== undefined ? replies : null,
-        isList ? "" : STANDARD_COLUMNS[0], nextNumber(), reactions);
-    const isStale = stale(threadTs);
-    db.exec("COMMIT");
-    return result("created", threadTs, isStale);
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
   }
+  if (row?.archived) return result("archived", threadTs, row);
+
+  const withSummary = input.summary !== undefined;
+  let task: TaskRecord;
+  let action: UpsertResult["action"];
+  if (row) {
+    action = "updated";
+    task = {
+      ...row, thread_ts: threadTs, permalink, channel_name: input.channel_name, snippet: input.snippet, replies, last_reply: lastReply, synced,
+      replies_at_tag: row.replies_at_tag ?? replies, number: row.number ?? highest + 1, reactions: input.reactions ?? row.reactions,
+      ...(withSummary ? { summary: input.summary!, next_action: input.next_action ?? null, summary_replies: replies } : {}),
+    };
+    current = applyTaskOp({ op: "upsert", task }, current);
+  } else {
+    action = "created";
+    task = {
+      number: highest + 1, channel_id: channel, channel_name: input.channel_name, thread_ts: threadTs, permalink,
+      status: isList ? "" : STANDARD_COLUMNS[0], archived: false, tagged: synced.slice(0, 10), synced, replies, replies_at_tag: replies,
+      summary_replies: withSummary ? replies : null, last_reply: lastReply, reactions: input.reactions ?? [], snippet: input.snippet,
+      summary: input.summary ?? null, next_action: withSummary ? (input.next_action ?? null) : null,
+    };
+    current = applyTaskOp({ op: "append", task }, current);
+  }
+  if (current !== text) await save(file, current);
+  return result(action, threadTs, task);
 }
 
 export type SlackTaskRow = {
@@ -153,9 +174,17 @@ export type SlackTaskRow = {
   reactions: string[];
 };
 
-export function getSlackTask(db: DatabaseSync, number: number): SlackTaskRow | undefined {
-  const row = db.prepare(`SELECT t.number, t.tag, tags.name AS tag_name, t.status, t.archived, t.channel_id, t.channel_name, t.thread_ts, t.permalink,
-                                 t.snippet, t.summary, t.next_action, t.replies, t.replies_at_tag, t.last_reply, t.tagged, t.synced, t.reactions
-                          FROM tasks t LEFT JOIN tags ON tags.id = t.tag WHERE t.number = ?`).get(number) as (Omit<SlackTaskRow, "archived" | "reactions"> & { archived: number; reactions: string | null }) | undefined;
-  return row && { ...row, archived: row.archived !== 0, reactions: row.reactions ? (JSON.parse(row.reactions) as string[]) : [] };
+/** The task numbered `number` in the vault's tag files, with its tag's name. */
+export async function getSlackTask(root: string, number: number): Promise<SlackTaskRow | undefined> {
+  for (const { tag, tasks } of await readTagFiles(root)) {
+    const t = tasks.find((x) => x.number === number);
+    if (t) {
+      return {
+        number, tag: tag.id, tag_name: tag.name, status: t.status, archived: t.archived, channel_id: t.channel_id, channel_name: t.channel_name,
+        thread_ts: t.thread_ts, permalink: t.permalink, snippet: t.snippet, summary: t.summary, next_action: t.next_action, replies: t.replies,
+        replies_at_tag: t.replies_at_tag, last_reply: t.last_reply, tagged: t.tagged, synced: t.synced, reactions: t.reactions,
+      };
+    }
+  }
+  return undefined;
 }
