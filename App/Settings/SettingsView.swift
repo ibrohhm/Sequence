@@ -65,6 +65,7 @@ private struct GeneralSettings: View {
     @AppStorage("showFileIcons") private var showFileIcons = true
     @AppStorage("showClaudeFiles") private var showClaudeFiles = false
     @AppStorage("appIcon") private var appIcon = AppIconStyle.standard.rawValue
+    @AppStorage("diagramStyle") private var diagramStyle = DiagramStyle.standard.rawValue
     private var theme: Theme { Theme(rawValue: rawTheme) ?? .light }
 
     var body: some View {
@@ -76,6 +77,9 @@ private struct GeneralSettings: View {
                         themeButton(.light, symbol: "sun.max")
                         themeButton(.dark, symbol: "moon")
                     }
+                }
+                SettingsRow(title: "Diagram style", detail: "How PlantUML diagrams look everywhere, including exports. A skinparam in the file still wins.") {
+                    HStack(spacing: 4) { ForEach(DiagramStyle.allCases, id: \.self) { styleButton($0) } }
                 }
                 SettingsRow(title: "App icon", detail: "The Dock icon while Sequence is open.") {
                     HStack(spacing: 6) { ForEach(AppIconStyle.allCases, id: \.self) { iconButton($0) } }
@@ -112,6 +116,18 @@ private struct GeneralSettings: View {
         }
         .buttonStyle(.plain)
         .help(style.title)
+    }
+
+    private func styleButton(_ style: DiagramStyle) -> some View {
+        let selected = DiagramStyle(stored: diagramStyle) == style
+        return Button { diagramStyle = style.rawValue } label: {
+            Text(style.title).font(.system(size: 12))
+                .foregroundStyle(selected ? theme.accent : theme.rowText)
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 7).fill(selected ? theme.selectedRow : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func themeButton(_ option: Theme, symbol: String) -> some View {

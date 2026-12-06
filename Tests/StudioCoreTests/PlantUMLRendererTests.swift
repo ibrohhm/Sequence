@@ -209,6 +209,61 @@ private let sequence = "@startuml\nA -> B: hi\n@enduml\n"
         let data = await exportPNG(source: sequence, baseDirectory: try tempDir(), javaURL: try locator.java(), jarURL: jarURL, dotURL: try? locator.dot())
         #expect(data?.prefix(4) == Data([0x89, 0x50, 0x4E, 0x47]))
     }
+
+    private static let noteDiagram = "@startuml\nA -> B: hi\nnote right of B: n\n@enduml\n"
+
+    @Test func configStylesTheDiagram() async throws {
+        let renderer = try makeRenderer()
+        let config = try #require(try DiagramStyle.calm.writeConfig(in: try tempDir()))
+        let svg = svgText(await renderer.render(Self.noteDiagram, baseDirectory: try tempDir(), config: config))
+        #expect(svg?.contains("#FFF8F1") == true)
+        await renderer.shutdown()
+    }
+
+    // The user's own skinparam must win over the house style.
+    @Test func fileSkinparamOverridesConfig() async throws {
+        let renderer = try makeRenderer()
+        let config = try #require(try DiagramStyle.calm.writeConfig(in: try tempDir()))
+        let source = "@startuml\nskinparam NoteBackgroundColor #00FF00\nA -> B: hi\nnote right of B: n\n@enduml\n"
+        let svg = try #require(svgText(await renderer.render(source, baseDirectory: try tempDir(), config: config)))
+        #expect(svg.contains("#0F0"))
+        #expect(!svg.contains("#FFF8F1"))
+        await renderer.shutdown()
+    }
+
+    // Switching the setting must not reuse the process started with the old style.
+    @Test func restartsSessionWhenConfigChanges() async throws {
+        let renderer = try makeRenderer()
+        let dir = try tempDir()
+        let stock = svgText(await renderer.render(Self.noteDiagram, baseDirectory: dir))
+        #expect(stock?.contains("#FFF8F1") == false)
+        let config = try #require(try DiagramStyle.calm.writeConfig(in: try tempDir()))
+        let styled = svgText(await renderer.render(Self.noteDiagram, baseDirectory: dir, config: config))
+        #expect(styled?.contains("#FFF8F1") == true)
+        let back = svgText(await renderer.render(Self.noteDiagram, baseDirectory: dir))
+        #expect(back?.contains("#FFF8F1") == false)
+        await renderer.shutdown()
+    }
+
+    // Errors must still point at the line in the user's file, not shifted by the style lines.
+    @Test func errorLineIgnoresConfig() async throws {
+        let renderer = try makeRenderer()
+        let config = try #require(try DiagramStyle.calm.writeConfig(in: try tempDir()))
+        let result = await renderer.render("@startuml\nA -> B: hi\nfoo bar baz\n@enduml\n", baseDirectory: try tempDir(), config: config)
+        guard case .failure(let message) = result else { Issue.record("expected failure"); return }
+        #expect(message.contains("line 3"))
+        await renderer.shutdown()
+    }
+
+    @Test func exportPNGUsesConfig() async throws {
+        let locator = ToolLocator()
+        let java = try locator.java(), dot = try? locator.dot(), dir = try tempDir()
+        let config = try #require(try DiagramStyle.bold.writeConfig(in: try tempDir()))
+        let stock = await exportPNG(source: Self.noteDiagram, baseDirectory: dir, javaURL: java, jarURL: jarURL, dotURL: dot)
+        let styled = await exportPNG(source: Self.noteDiagram, baseDirectory: dir, javaURL: java, jarURL: jarURL, dotURL: dot, config: config)
+        #expect(styled?.prefix(4) == Data([0x89, 0x50, 0x4E, 0x47]))
+        #expect(styled != stock)
+    }
 }
 
 private final class ConnectionCounter: @unchecked Sendable {

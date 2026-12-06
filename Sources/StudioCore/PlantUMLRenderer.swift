@@ -6,12 +6,12 @@ public enum RenderResult: Equatable {
 
 private let delimiter = "<<<PLANTUML-STUDIO-END>>>"
 
-private func jvmArguments(jar: URL, extra: [String]) -> [String] {
+private func jvmArguments(jar: URL, config: URL?, extra: [String]) -> [String] {
     // Dead proxy with no bypass list: any URL fetch fails locally instead of reaching the network.
     ["-Djava.awt.headless=true", "-Dhttp.proxyHost=127.0.0.1", "-Dhttp.proxyPort=1",
      "-Dhttps.proxyHost=127.0.0.1", "-Dhttps.proxyPort=1", "-Dhttp.nonProxyHosts=",
      "-Dftp.proxyHost=127.0.0.1", "-Dftp.proxyPort=1", "-DsocksProxyHost=127.0.0.1", "-DsocksProxyPort=1",
-     "-jar", jar.path] + extra
+     "-jar", jar.path] + (config.map { ["-config", $0.path] } ?? []) + extra
 }
 
 private func environment(dot: URL?) -> [String: String] {
@@ -66,15 +66,17 @@ private final class WatchdogFlag: @unchecked Sendable {
 
 private final class PipeSession: @unchecked Sendable {
     let baseDirectory: URL
+    let config: URL?
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
     private var buffer = Data()
 
-    init(java: URL, jar: URL, dot: URL?, baseDirectory: URL) throws {
+    init(java: URL, jar: URL, dot: URL?, baseDirectory: URL, config: URL?) throws {
         self.baseDirectory = baseDirectory
+        self.config = config
         process.executableURL = java
-        process.arguments = jvmArguments(jar: jar, extra: ["-pipe", "-tsvg", "-charset", "UTF-8", "-pipedelimitor", delimiter])
+        process.arguments = jvmArguments(jar: jar, config: config, extra: ["-pipe", "-tsvg", "-charset", "UTF-8", "-pipedelimitor", delimiter])
         process.currentDirectoryURL = baseDirectory
         process.environment = environment(dot: dot)
         process.standardInput = input
@@ -132,7 +134,8 @@ public actor PlantUMLRenderer {
         self.dotURL = dotURL
     }
 
-    public func render(_ source: String, baseDirectory: URL) async -> RenderResult {
+    /// Renders `source`; `config` is a style file PlantUML reads before each diagram (nil for stock PlantUML).
+    public func render(_ source: String, baseDirectory: URL, config: URL? = nil) async -> RenderResult {
         if Task.isCancelled { return .superseded }
         let count: Int
         switch analyze(source) {
@@ -143,7 +146,7 @@ public actor PlantUMLRenderer {
         defer { release() }
         if Task.isCancelled { return .superseded }
         let live: PipeSession
-        do { live = try currentSession(for: baseDirectory) } catch { return .failure("Could not start Java: \(error.localizedDescription)") }
+        do { live = try currentSession(for: baseDirectory, config: config) } catch { return .failure("Could not start Java: \(error.localizedDescription)") }
         let timeout = self.timeout
         let fired = WatchdogFlag()
         let watchdog = Task { try await Task.sleep(for: timeout); fired.set(); live.stop() }
@@ -173,10 +176,10 @@ public actor PlantUMLRenderer {
         if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
     }
 
-    private func currentSession(for baseDirectory: URL) throws -> PipeSession {
-        if let session, session.isRunning, session.baseDirectory == baseDirectory { return session }
+    private func currentSession(for baseDirectory: URL, config: URL?) throws -> PipeSession {
+        if let session, session.isRunning, session.baseDirectory == baseDirectory, session.config == config { return session }
         session?.stop()
-        let fresh = try PipeSession(java: javaURL, jar: jarURL, dot: dotURL, baseDirectory: baseDirectory)
+        let fresh = try PipeSession(java: javaURL, jar: jarURL, dot: dotURL, baseDirectory: baseDirectory, config: config)
         session = fresh
         return fresh
     }
@@ -189,14 +192,14 @@ public actor PlantUMLRenderer {
 }
 
 /// Renders PlantUML source to PNG with a one-shot run, using the same include restrictions as the live renderer.
-public func exportPNG(source: String, baseDirectory: URL, javaURL: URL, jarURL: URL, dotURL: URL?) async -> Data? {
+public func exportPNG(source: String, baseDirectory: URL, javaURL: URL, jarURL: URL, dotURL: URL?, config: URL? = nil) async -> Data? {
     guard case .blocks = analyze(source) else { return nil }
     return await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             let input = Pipe(), output = Pipe()
             process.executableURL = javaURL
-            process.arguments = jvmArguments(jar: jarURL, extra: ["-pipe", "-tpng", "-charset", "UTF-8"])
+            process.arguments = jvmArguments(jar: jarURL, config: config, extra: ["-pipe", "-tpng", "-charset", "UTF-8"])
             process.currentDirectoryURL = baseDirectory
             process.environment = environment(dot: dotURL)
             process.standardInput = input

@@ -82,6 +82,7 @@ enum ViewMode: String { case view, edit, editPreview }
     let store = VaultStore.shared
     private var vaultSub: AnyCancellable?
     private var defaultsSub: AnyCancellable?
+    private(set) var diagramStyle = DiagramStyle.standard
     private(set) var showClaudeFiles = false
 
     /// The model of the window the user last focused; the Settings window acts on it.
@@ -102,11 +103,14 @@ enum ViewMode: String { case view, edit, editPreview }
     init(restoreSession: Bool = true) {
         playgroundKind = defaults.string(forKey: "playgroundKind") == "markdown" ? .markdown : .diagram
         theme = Theme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .light
+        diagramStyle = DiagramStyle(stored: defaults.string(forKey: "diagramStyle"))
         showClaudeFiles = defaults.bool(forKey: "showClaudeFiles")
         defaultsSub = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).sink { [weak self] _ in
             guard let self else { return }
             if let saved = Theme(rawValue: self.defaults.string(forKey: "theme") ?? ""), saved != self.theme { self.theme = saved }
             let showClaude = self.defaults.bool(forKey: "showClaudeFiles")
+            let style = DiagramStyle(stored: self.defaults.string(forKey: "diagramStyle"))
+            if style != self.diagramStyle { self.diagramStyle = style; self.scheduleRender(debounce: false) }
             if showClaude != self.showClaudeFiles { self.showClaudeFiles = showClaude; self.rescan() }
         }
         vaultSub = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -233,10 +237,11 @@ enum ViewMode: String { case view, edit, editPreview }
         renderTask?.cancel()
         guard let session else { return }
         if debounce, inPlayground { try? session.save() }
+        let config = styleConfig()
         let source = session.text
         let base = session.url.deletingLastPathComponent()
         if DocumentKind(url: session.url) == .markdown {
-            renderMarkdown(source, base: base, renderer: renderer, debounce: debounce)
+            renderMarkdown(source, base: base, config: config, renderer: renderer, debounce: debounce)
             return
         }
         guard let renderer else { return }
@@ -245,7 +250,7 @@ enum ViewMode: String { case view, edit, editPreview }
             if Task.isCancelled { return }
             self?.isRendering = true
             let start = ContinuousClock.now
-            let result = await renderer.render(source, baseDirectory: base)
+            let result = await renderer.render(source, baseDirectory: base, config: config)
             guard let self, !Task.isCancelled else { return }
             isRendering = false
             switch result {
@@ -260,7 +265,13 @@ enum ViewMode: String { case view, edit, editPreview }
         }
     }
 
-    private func renderMarkdown(_ source: String, base: URL, renderer: PlantUMLRenderer?, debounce: Bool) {
+    /// Writes the chosen diagram style's config file; nil for stock PlantUML or when it cannot be written.
+    private func styleConfig() -> URL? {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sequence", isDirectory: true)
+        return try? diagramStyle.writeConfig(in: dir)
+    }
+
+    private func renderMarkdown(_ source: String, base: URL, config: URL?, renderer: PlantUMLRenderer?, debounce: Bool) {
         let prepared = MarkdownPreparer.prepare(source)
         let previous = markdownPreview?.diagrams ?? []
         var diagrams = prepared.diagrams.indices.map { $0 < previous.count ? previous[$0] : MarkdownDiagram() }
@@ -272,7 +283,7 @@ enum ViewMode: String { case view, edit, editPreview }
                     diagrams[index] = MarkdownDiagram(error: "Java not found. Diagram not rendered.")
                     continue
                 }
-                let result = await renderer.render(diagram, baseDirectory: base)
+                let result = await renderer.render(diagram, baseDirectory: base, config: config)
                 if Task.isCancelled { return }
                 switch result {
                 case .svg(let data): diagrams[index] = MarkdownDiagram(svg: String(decoding: data, as: UTF8.self))
@@ -302,10 +313,10 @@ enum ViewMode: String { case view, edit, editPreview }
 
     func exportPNG() {
         guard let session, let javaURL, DocumentKind(url: session.url) == .diagram else { return }
-        let source = session.text, base = session.url.deletingLastPathComponent(), jar = jarURL, dot = dotURL
+        let source = session.text, base = session.url.deletingLastPathComponent(), jar = jarURL, dot = dotURL, config = styleConfig()
         let name = session.url.deletingPathExtension().lastPathComponent + ".png"
         Task {
-            guard let data = await StudioCore.exportPNG(source: source, baseDirectory: base, javaURL: javaURL, jarURL: jar, dotURL: dot) else {
+            guard let data = await StudioCore.exportPNG(source: source, baseDirectory: base, javaURL: javaURL, jarURL: jar, dotURL: dot, config: config) else {
                 notice = "PNG export failed. Check the diagram renders first."
                 return
             }
