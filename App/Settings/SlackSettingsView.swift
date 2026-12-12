@@ -65,7 +65,7 @@ struct SlackSettingsView: View {
                     Text("10 min").font(.system(size: 13)).foregroundStyle(theme.strongText)
                 }
             }
-            Text("Tasks live in the open vault's tasks/ folder, one file per tag. Nothing syncs in the background.")
+            Text("Tasks live in the open vault's .sequence/tasks/ folder, one file per tag. Nothing syncs in the background.")
                 .font(.system(size: 12)).foregroundStyle(theme.subtitleText)
         }
         .onAppear {

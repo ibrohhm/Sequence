@@ -27,7 +27,7 @@ public enum TaskFileOp: Equatable, Sendable {
     case append(SlackTask)
 }
 
-/// Text format of a tag file under `tasks/`: front matter for the tag, one `##` block per task.
+/// Text format of a tag file under `.sequence/tasks/`: front matter for the tag, one `##` block per task.
 public enum TaskFile {
     static let fieldKeys = ["link", "channel", "thread", "status", "archived", "tagged", "synced", "replies", "last reply", "reactions"]
     static let tagKeys = ["tag", "kind", "slack_list", "reactions", "columns", "position", "builtin"]

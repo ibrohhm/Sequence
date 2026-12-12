@@ -5,7 +5,7 @@ public struct SlackStoreError: Error, LocalizedError {
     public var errorDescription: String? { message }
 }
 
-/// The Slack tags and tasks of one vault: one `tasks/<tag id>.md` file per tag.
+/// The Slack tags and tasks of one vault: one `.sequence/tasks/<tag id>.md` file per tag.
 public final class VaultTaskStore {
     /// What `add` did with a pasted link.
     public enum AddResult { case added, restored, exists }
@@ -14,13 +14,13 @@ public final class VaultTaskStore {
     private let fm = FileManager.default
     private let trash: (URL) throws -> Void
 
-    /// A store over `<root>/tasks`; `trash` removes a deleted tag's file.
+    /// A store over `<root>/.sequence/tasks`; `trash` removes a deleted tag's file.
     public init(root: URL, trash: @escaping (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
-        folder = root.appendingPathComponent("tasks", isDirectory: true)
+        folder = SequenceFolder.tasks(in: root)
         self.trash = trash
     }
 
-    /// Whether the vault has a `tasks/` folder.
+    /// Whether the vault has a `.sequence/tasks/` folder.
     public var hasTasksFolder: Bool {
         var isDirectory: ObjCBool = false
         return fm.fileExists(atPath: folder.path, isDirectory: &isDirectory) && isDirectory.boolValue

@@ -1,5 +1,6 @@
 import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { TASKS_DIR } from "./paths.ts";
 import { readTagFiles } from "./slacktags.ts";
 import { applyTaskOp, parseTaskFile, type TaskRecord } from "./taskfile.ts";
 
@@ -69,12 +70,12 @@ async function highestNumber(root: string): Promise<number> {
   let highest = 0;
   let names: string[] = [];
   try {
-    names = await readdir(join(root, "tasks"));
+    names = await readdir(join(root, TASKS_DIR));
   } catch {
     return 0;
   }
   for (const name of names.filter((n) => n.endsWith(".md") && !n.startsWith("."))) {
-    const text = await readFile(join(root, "tasks", name), "utf8").catch(() => "");
+    const text = await readFile(join(root, TASKS_DIR, name), "utf8").catch(() => "");
     let fenced = false;
     for (const line of text.split(/\r\n|[\n\r\u000B\u000C\u0085\u2028\u2029]/)) {
       if (line.trim().startsWith("```")) { fenced = !fenced; continue; }
@@ -94,7 +95,7 @@ async function save(file: string, text: string): Promise<void> {
   await rename(temp, file);
 }
 
-/** Creates or updates one thread's task in its tag file under the vault's tasks folder; no git commit. Calls on one vault run one at a time. */
+/** Creates or updates one thread's task in its tag file under the vault's .sequence/tasks folder; no git commit. Calls on one vault run one at a time. */
 export function upsertSlackTask(root: string, input: UpsertInput, now: Date = new Date()): Promise<UpsertResult> {
   const run = (queues.get(root) ?? Promise.resolve()).then(() => upsert(root, input, now));
   const tail = run.catch(() => undefined);
@@ -115,7 +116,7 @@ async function upsert(root: string, input: UpsertInput, now: Date): Promise<Upse
   if (/[\\/]/.test(input.tag) || input.tag.startsWith(".")) throw unknown;
 
   const highest = await highestNumber(root);
-  const file = join(root, "tasks", `${input.tag}.md`);
+  const file = join(root, TASKS_DIR, `${input.tag}.md`);
   const text = await readFile(file, "utf8").catch(() => undefined);
   const content = text === undefined ? null : parseTaskFile(text, input.tag);
   if (text === undefined || !content) throw unknown;

@@ -37,6 +37,12 @@ extension AppModel {
             notice = "Save or discard your changes before switching folders."
             return
         }
+        do {
+            let left = try SequenceFolder.migrate(root: url)
+            if !left.isEmpty { notice = "Not moved to .sequence, a file with that name is already there: \(left.joined(separator: ", "))" }
+        } catch {
+            notice = "Could not move Sequence's files to .sequence: \(error.localizedDescription)"
+        }
         rootFolder = url
         sidebarFocus = nil
         newItem = nil

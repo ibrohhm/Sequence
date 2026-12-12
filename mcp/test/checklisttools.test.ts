@@ -91,15 +91,15 @@ test("a move that changes nothing commits nothing", async () => {
   assert.equal(head(), before);
 });
 
-test("create_checklist puts file under checklists/ and dedupes", async () => {
+test("create_checklist puts file under .sequence/checklists/ and dedupes", async () => {
   const { v, read } = await setup({ "a/x.md": "x" });
   const r = await createChecklist([v], "BRI VA refund window!", ["Prep"]);
-  assert.equal(r.path, "checklists/bri-va-refund-window.md");
+  assert.equal(r.path, ".sequence/checklists/bri-va-refund-window.md");
   assert.match(await read(r.path), /^---\nchecklist: true\n---\n# BRI VA refund window!\n\n## Prep\n/);
   const r2 = await createChecklist([v], "BRI VA refund window!");
-  assert.equal(r2.path, "checklists/bri-va-refund-window-2.md");
-  assert.equal((await createChecklist([v], "BRI VA refund window!")).path, "checklists/bri-va-refund-window-3.md");
-  assert.equal(git(v.path, "log", "-1", "--format=%s"), "mcp: create checklists/bri-va-refund-window-3.md");
+  assert.equal(r2.path, ".sequence/checklists/bri-va-refund-window-2.md");
+  assert.equal((await createChecklist([v], "BRI VA refund window!")).path, ".sequence/checklists/bri-va-refund-window-3.md");
+  assert.equal(git(v.path, "log", "-1", "--format=%s"), "mcp: create .sequence/checklists/bri-va-refund-window-3.md");
 });
 
 test("slugify matches SlackNote.slug", () => {
@@ -168,4 +168,15 @@ test("a padded section name finds the section", async () => {
   const { v, read } = await setup();
   await editChecklist([v], "add_item", { path: "checklists/launch.md", section: " Prep ", text: "pack " });
   assert.match(await read("checklists/launch.md"), /- \[x\] book room\n- \[ \] pack\n\n## Ship/);
+});
+
+test("checklists in .sequence are listed and editable, its tasks are not reachable", async () => {
+  const own = ".sequence/checklists/own.md";
+  const { v, read } = await setup({ [own]: LIST, ".sequence/tasks/todo.md": LIST, ".sequence/checklists/.hid.md": LIST });
+  assert.deepEqual((await listChecklists([v])).map((c) => c.path), [own]);
+  await editChecklist([v], "add_item", { path: own, section: "Prep", text: "pack" });
+  assert.match(await read(own), /- \[ \] pack/);
+  await assert.rejects(getChecklist([v], ".sequence/tasks/todo.md"), VaultError);
+  await assert.rejects(getChecklist([v], ".sequence/checklists/.hid.md"), VaultError);
+  await assert.rejects(getChecklist([v], ".sequence/checklists/../tasks/todo.md"), VaultError);
 });

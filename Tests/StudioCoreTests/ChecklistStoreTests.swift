@@ -78,7 +78,7 @@ struct ChecklistStoreTests {
         let second = try ChecklistStore.create(title: "Weekly Plan", root: root)
         let third = try ChecklistStore.create(title: "Weekly Plan", root: root)
         #expect(["weekly-plan.md", "weekly-plan-2.md", "weekly-plan-3.md"] == [first, second, third].map(\.lastPathComponent))
-        #expect(first.deletingLastPathComponent().lastPathComponent == "checklists")
+        #expect(first.path == root.appendingPathComponent(".sequence/checklists/weekly-plan.md").path)
         let text = try String(contentsOf: first, encoding: .utf8)
         #expect(Checklist.isChecklist(text) && Checklist.parse(text, fileStem: "x").title == "Weekly Plan")
     }

@@ -392,7 +392,7 @@ struct SlackTasksView: View {
                 .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 10).fill(model.theme.chipFill))
             Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(model.theme.segmentTextSelected)
             if create {
-                Text("Tasks live in this vault's tasks/ folder, one file per tag.")
+                Text("Tasks live in this vault's .sequence/tasks/ folder, one file per tag.")
                     .font(.system(size: 13)).foregroundStyle(model.theme.strongText)
                 OutlineButton(title: "Create Queue and Saved") { board.createBuiltins() }
             }

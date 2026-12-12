@@ -22,9 +22,10 @@ public enum ChecklistStore {
     /// Every checklist under `root`, newest first; a file counts when its first 4096 bytes carry `checklist: true`.
     public static func index(root: URL) -> [ChecklistEntry] {
         guard let nodes = try? LibraryScanner.scan(root, showClaudeFiles: true) else { return [] }
+        let own = (try? LibraryScanner.scan(SequenceFolder.checklists(in: root), showClaudeFiles: true)) ?? []
         let prefix = root.resolvingSymlinksInPath().path + "/"
         var entries: [ChecklistEntry] = []
-        for url in files(nodes) where url.pathExtension.lowercased() == "md" {
+        for url in files(nodes + own) where url.pathExtension.lowercased() == "md" {
             guard Checklist.isChecklist(head(url)), let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else { continue }
             let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let resolved = url.resolvingSymlinksInPath().path
@@ -48,9 +49,9 @@ public enum ChecklistStore {
         return Checklist.parse(updated, fileStem: url.deletingPathExtension().lastPathComponent)
     }
 
-    /// Writes an empty checklist to `checklists/<slug>.md`, adding `-2`, `-3` on a name clash.
+    /// Writes an empty checklist to `.sequence/checklists/<slug>.md`, adding `-2`, `-3` on a name clash.
     public static func create(title: String, root: URL) throws -> URL {
-        let folder = root.appendingPathComponent("checklists")
+        let folder = SequenceFolder.checklists(in: root)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let slug = Checklist.slug(title)
         var url = folder.appendingPathComponent(slug + ".md")

@@ -52,7 +52,7 @@ final class ChecklistsModel: ObservableObject {
         return nil
     }
 
-    /// Creates `checklists/<slug>.md`, selects it and asks its detail to open with an empty item row.
+    /// Creates `.sequence/checklists/<slug>.md`, selects it and asks its detail to open with an empty item row.
     func create(title: String) throws {
         guard let root else { return }
         let url = try ChecklistStore.create(title: title, root: root)

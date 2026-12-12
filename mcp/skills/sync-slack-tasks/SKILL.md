@@ -5,7 +5,7 @@ description: Sync Slack threads into the Sequence vault's tasks files, for all t
 
 # Sync Slack tasks
 
-Copies Slack threads into the `tasks/` files of a Sequence vault (one `tasks/<tag id>.md` per tag) through the `sequence-vaults` MCP tools `list_slack_tags`, `upsert_slack_task` and `get_slack_task`. Read-only on Slack. The tools use the vault Sequence last had open; when the user names a vault, pass it as `vault` on every call. They never git-commit.
+Copies Slack threads into the `.sequence/tasks/` files of a Sequence vault (one `.sequence/tasks/<tag id>.md` per tag) through the `sequence-vaults` MCP tools `list_slack_tags`, `upsert_slack_task` and `get_slack_task`. Read-only on Slack. The tools use the vault Sequence last had open; when the user names a vault, pass it as `vault` on every call. They never git-commit.
 
 ## Rules
 

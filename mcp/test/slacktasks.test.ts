@@ -35,10 +35,10 @@ const record = (over: Partial<TaskRecord>): TaskRecord => ({
 async function fresh(extra: { tags?: TagMeta[]; tasks?: Record<string, TaskRecord[]>; git?: boolean } = {}): Promise<string> {
   const tags = extra.tags ?? [TODO, SAVED];
   const files: Record<string, string> = {};
-  for (const tag of tags) files[`tasks/${tag.id}.md`] = renderTaskFile(tag, extra.tasks?.[tag.id] ?? []);
+  for (const tag of tags) files[`.sequence/tasks/${tag.id}.md`] = renderTaskFile(tag, extra.tasks?.[tag.id] ?? []);
   return (await makeVault(files, { git: extra.git })).path;
 }
-const tagFile = (root: string, tag = "todo") => join(root, "tasks", `${tag}.md`);
+const tagFile = (root: string, tag = "todo") => join(root, ".sequence", "tasks", `${tag}.md`);
 const rows = async (root: string, tag = "todo") => parseTaskFile(await readFile(tagFile(root, tag), "utf8"), tag)!.tasks;
 async function edit(root: string, tag: string, op: TaskFileOp): Promise<void> {
   await writeFile(tagFile(root, tag), applyTaskOp(op, await readFile(tagFile(root, tag), "utf8")));
@@ -256,7 +256,7 @@ test("the same thread under two tags is two independent cards", async () => {
 test("an unknown tag throws and writes nothing", async () => {
   const root = await fresh();
   await assert.rejects(upsertSlackTask(root, { ...BASE, tag: "nope" }, NOW), /Unknown tag "nope"/);
-  assert.deepEqual((await readdir(join(root, "tasks"))).sort(), ["saved.md", "todo.md"]);
+  assert.deepEqual((await readdir(join(root, ".sequence", "tasks"))).sort(), ["saved.md", "todo.md"]);
 });
 
 test("a tag id that is not a plain file name is an unknown tag", async () => {
@@ -376,7 +376,7 @@ test("upsertTouchesOnlyItsTagFile", async () => {
   const saved = await readFile(tagFile(root, "saved"), "utf8");
   await upsertSlackTask(root, BASE, NOW);
   assert.equal(await readFile(tagFile(root, "saved"), "utf8"), saved);
-  assert.deepEqual((await readdir(join(root, "tasks"))).sort(), ["saved.md", "todo.md"]);
+  assert.deepEqual((await readdir(join(root, ".sequence", "tasks"))).sort(), ["saved.md", "todo.md"]);
 });
 
 test("upsertReReadsFile: a hand edit made between two upserts survives the second", async () => {
@@ -418,14 +418,14 @@ test("writesNoGitCommit", async () => {
   await upsertSlackTask(root, BASE, NOW);
   await upsertSlackTask(root, { ...BASE, replies: 3 }, NOW);
   assert.equal(log(), before);
-  assert.match(execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }), /tasks/);
+  assert.match(execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }), /\.sequence/);
 });
 
 test("a vault without a tasks folder has no tags", async () => {
   const root = (await makeVault({})).path;
   await assert.rejects(upsertSlackTask(root, BASE, NOW), /Unknown tag "todo"/);
   assert.equal(await getSlackTask(root, 1), undefined);
-  await mkdir(join(root, "tasks"));
+  await mkdir(join(root, ".sequence", "tasks"), { recursive: true });
   assert.equal(await getSlackTask(root, 1), undefined);
 });
 

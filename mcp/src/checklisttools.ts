@@ -4,6 +4,7 @@ import { VaultError } from "./errors.ts";
 import { applyOp, createChecklistText, flatten, isChecklist, parseChecklist, type Checklist, type ChecklistOp, type ItemRef, type MoveDirection } from "./checklists.ts";
 import { locate, walk } from "./find.ts";
 import { snapshotIfDirty, withVaultLock } from "./git.ts";
+import { CHECKLISTS_DIR } from "./paths.ts";
 import { pickVault } from "./vaults.ts";
 import { checkSize, commit, requireRepo, type WriteResult } from "./write.ts";
 import type { Vault } from "./vaults.ts";
@@ -103,7 +104,7 @@ export async function editChecklist(vaults: Vault[], tool: string, a: ToolArgs):
   });
 }
 
-/** Create checklists/<slug>.md (-2, -3 on a clash). */
+/** Create .sequence/checklists/<slug>.md (-2, -3 on a clash). */
 export async function createChecklist(vaults: Vault[], title: string, sections: string[] = [], vaultName?: string): Promise<WriteResult> {
   const vault = pickVault(vaults, vaultName);
   if (!flatten(title)) throw new VaultError("Title is empty");
@@ -112,8 +113,8 @@ export async function createChecklist(vaults: Vault[], title: string, sections: 
   await requireRepo(vault);
   const slug = slugify(title, "checklist");
   return withVaultLock(vault, async () => {
-    let rel = join("checklists", `${slug}.md`);
-    for (let n = 2; await stat(join(vault.path, rel)).then(() => true, () => false); n++) rel = join("checklists", `${slug}-${n}.md`);
+    let rel = join(CHECKLISTS_DIR, `${slug}.md`);
+    for (let n = 2; await stat(join(vault.path, rel)).then(() => true, () => false); n++) rel = join(CHECKLISTS_DIR, `${slug}-${n}.md`);
     await mkdir(dirname(join(vault.path, rel)), { recursive: true });
     await writeFile(join(vault.path, rel), text, { flag: "wx" });
     return commit(vault, rel, "create", false);
@@ -132,7 +133,8 @@ export async function getChecklist(vaults: Vault[], input: string, vaultName?: s
 export async function listChecklists(vaults: Vault[], vaultName?: string): Promise<{ path: string; title: string; done: number; total: number }[]> {
   const vault = pickVault(vaults, vaultName);
   const found: { path: string; title: string; done: number; total: number; mtime: number }[] = [];
-  for (const rel of (await walk(vault.path)).filter((r) => r.toLowerCase().endsWith(".md"))) {
+  const own = (await stat(join(vault.path, CHECKLISTS_DIR)).then((s) => s.isDirectory(), () => false)) ? await walk(vault.path, CHECKLISTS_DIR) : [];
+  for (const rel of [...(await walk(vault.path)), ...own].filter((r) => r.toLowerCase().endsWith(".md"))) {
     const abs = join(vault.path, rel);
     const handle = await open(abs, "r");
     let head: string;

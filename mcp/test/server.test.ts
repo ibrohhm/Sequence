@@ -74,7 +74,7 @@ const TODO_FILE = "---\ntag: Queue\nkind: board\nslack_list: todo\nreactions: lo
 const SAVED_FILE = "---\ntag: Saved\nkind: list\nslack_list: saved\nreactions:\ncolumns:\nposition: 1\nbuiltin: true\n---\n";
 
 async function slackClient(opts: { lastOpened?: boolean } = { lastOpened: true }): Promise<{ client: Client; root: string }> {
-  const v = await makeVault({ "tasks/todo.md": TODO_FILE, "tasks/saved.md": SAVED_FILE });
+  const v = await makeVault({ ".sequence/tasks/todo.md": TODO_FILE, ".sequence/tasks/saved.md": SAVED_FILE });
   return { client: await connect(await vaultsFile([v], opts.lastOpened === false ? undefined : v.id)), root: v.path };
 }
 
@@ -86,20 +86,20 @@ test("upsert_slack_task round trip: created then updated, in the last opened vau
     const second = JSON.parse(text(await client.callTool({ name: "upsert_slack_task", arguments: { ...SLACK, replies: 2 } })));
     assert.equal(second.action, "updated");
     assert.equal(second.thread_ts, "1794536057.965929");
-    assert.match(await readFile(join(root, "tasks", "todo.md"), "utf8"), /## #1 Store internal_account_number/);
+    assert.match(await readFile(join(root, ".sequence", "tasks", "todo.md"), "utf8"), /## #1 Store internal_account_number/);
   } finally {
     await client.close();
   }
 });
 
 test("the vault argument picks the vault by name, ahead of lastOpened", async () => {
-  const a = await makeVault({ "tasks/todo.md": TODO_FILE }, { name: "alpha" });
-  const b = await makeVault({ "tasks/todo.md": TODO_FILE }, { name: "beta" });
+  const a = await makeVault({ ".sequence/tasks/todo.md": TODO_FILE }, { name: "alpha" });
+  const b = await makeVault({ ".sequence/tasks/todo.md": TODO_FILE }, { name: "beta" });
   const client = await connect(await vaultsFile([a, b], a.id));
   try {
     await client.callTool({ name: "upsert_slack_task", arguments: { ...SLACK, vault: "beta" } });
-    assert.doesNotMatch(await readFile(join(a.path, "tasks", "todo.md"), "utf8"), /## #1/);
-    assert.match(await readFile(join(b.path, "tasks", "todo.md"), "utf8"), /## #1/);
+    assert.doesNotMatch(await readFile(join(a.path, ".sequence", "tasks", "todo.md"), "utf8"), /## #1/);
+    assert.match(await readFile(join(b.path, ".sequence", "tasks", "todo.md"), "utf8"), /## #1/);
     const got = JSON.parse(text(await client.callTool({ name: "get_slack_task", arguments: { number: 1, vault: "beta" } })));
     assert.equal(got.tag, "todo");
     const none = await client.callTool({ name: "get_slack_task", arguments: { number: 1 } });

@@ -10,8 +10,8 @@ const meta = (id: string, over: Partial<TagMeta>): TagMeta => ({
 
 test("listSlackTags returns the tag files in position order with parsed arrays", async () => {
   const v = await makeVault({
-    "tasks/saved.md": renderTaskFile(meta("saved", { name: "Saved", kind: "list", slack_list: "saved", columns: [], position: 1, builtin: true }), []),
-    "tasks/todo.md": renderTaskFile(meta("todo", { name: "Queue", slack_list: "todo", reactions: ["loading", "loading1"], position: 0, builtin: true }), []),
+    ".sequence/tasks/saved.md": renderTaskFile(meta("saved", { name: "Saved", kind: "list", slack_list: "saved", columns: [], position: 1, builtin: true }), []),
+    ".sequence/tasks/todo.md": renderTaskFile(meta("todo", { name: "Queue", slack_list: "todo", reactions: ["loading", "loading1"], position: 0, builtin: true }), []),
   });
   assert.deepEqual(await listSlackTags(v.path), [
     { id: "todo", name: "Queue", kind: "board", slack_list: "todo", reactions: ["loading", "loading1"], columns: ["Todo", "In progress", "Blocked", "Done"] },
@@ -21,10 +21,10 @@ test("listSlackTags returns the tag files in position order with parsed arrays",
 
 test("a custom tag file is listed, ties on position break by id, and files without a tag line are ignored", async () => {
   const v = await makeVault({
-    "tasks/b.md": renderTaskFile(meta("b", { position: 2, reactions: ["ticket"] }), []),
-    "tasks/a.md": renderTaskFile(meta("a", { position: 2 }), []),
-    "tasks/notes.md": "# just notes\n",
-    "tasks/readme.txt": "ignored",
+    ".sequence/tasks/b.md": renderTaskFile(meta("b", { position: 2, reactions: ["ticket"] }), []),
+    ".sequence/tasks/a.md": renderTaskFile(meta("a", { position: 2 }), []),
+    ".sequence/tasks/notes.md": "# just notes\n",
+    ".sequence/tasks/readme.txt": "ignored",
   });
   const tags = await listSlackTags(v.path);
   assert.deepEqual(tags.map((t) => t.id), ["a", "b"]);

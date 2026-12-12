@@ -124,7 +124,7 @@ struct SlackTagsEditorView: View {
             Button("Delete", role: .destructive) { editor.delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its file in the vault's tasks/ folder, with its cards, moves to the Trash.")
+            Text("Its file in the vault's .sequence/tasks/ folder, with its cards, moves to the Trash.")
         }
     }
 

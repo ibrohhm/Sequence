@@ -5,6 +5,10 @@ import type { Vault } from "./vaults.ts";
 
 export const EXTENSIONS = [".puml", ".plantuml", ".pu", ".wsd", ".md"];
 
+/** Vault-relative folders of the app's own files. */
+export const TASKS_DIR = join(".sequence", "tasks");
+export const CHECKLISTS_DIR = join(".sequence", "checklists");
+
 function inside(root: string, target: string): boolean {
   return target === root || target.startsWith(root + sep);
 }
@@ -41,7 +45,8 @@ export async function resolveInVault(vault: Vault, input: string): Promise<{ abs
 }
 
 function checkName(rel: string, input: string): void {
-  if (rel.split(sep).some((s) => s.startsWith("."))) throw new VaultError(`Hidden or parent path segments are not allowed: ${input}`);
+  const visible = rel.startsWith(CHECKLISTS_DIR + sep) ? rel.slice(CHECKLISTS_DIR.length + 1) : rel;
+  if (visible.split(sep).some((s) => s.startsWith("."))) throw new VaultError(`Hidden or parent path segments are not allowed: ${input}`);
   const ext = rel.slice(rel.lastIndexOf(".")).toLowerCase();
   if (!EXTENSIONS.includes(ext)) throw new VaultError(`Only ${EXTENSIONS.join(" ")} files are allowed: ${input}`);
 }

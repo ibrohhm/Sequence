@@ -46,7 +46,7 @@ export function buildServer(): McpServer {
 
   tool("list_checklists", "List the checklists in a vault (markdown files with checklist: true front matter), newest modified first, with done and total item counts.", { vault }, (vaults, a) => listChecklists(vaults, a.vault));
   tool("get_checklist", "Read one checklist: title, sections and items (text, checked, line).", { path, vault }, (vaults, a) => getChecklist(vaults, a.path, a.vault));
-  tool("create_checklist", "Create a checklist at checklists/<slug>.md in a vault, with optional empty sections." + logged, { title: z.string(), sections: z.array(z.string()).optional(), vault }, (vaults, a) => createChecklist(vaults, a.title, a.sections, a.vault));
+  tool("create_checklist", "Create a checklist at .sequence/checklists/<slug>.md in a vault, with optional empty sections." + logged, { title: z.string(), sections: z.array(z.string()).optional(), vault }, (vaults, a) => createChecklist(vaults, a.title, a.sections, a.vault));
   tool("add_section", "Add a section to a checklist, after another section or at the end." + logged, { path, title: z.string(), after: z.string().optional().describe("Section to insert after"), vault }, (vaults, a) => editChecklist(vaults, "add_section", a as never));
   tool("add_item", "Add an unchecked item to a section, after another item or at the end of the section." + logged, { path, section, text: z.string(), after: z.string().optional().describe("Text of the item to insert after"), occurrence, vault }, (vaults, a) => editChecklist(vaults, "add_item", a as never));
   tool("set_checked", "Tick or untick an item. Nothing is written when it already has that state." + logged, { path, section, item: z.string(), checked: z.boolean(), occurrence, vault }, (vaults, a) => editChecklist(vaults, "set_checked", a as never));
@@ -63,7 +63,7 @@ export function buildServer(): McpServer {
 
   tool(
     "upsert_slack_task",
-    "Create or update a Slack thread card in a vault's tasks/<tag>.md file. Keeps status and archived; skips archived threads. Does not commit. Pass the thread's first message as snippet and the reply count. The result has summary_stale: when true, call again with summary and next_action.",
+    "Create or update a Slack thread card in a vault's .sequence/tasks/<tag>.md file. Keeps status and archived; skips archived threads. Does not commit. Pass the thread's first message as snippet and the reply count. The result has summary_stale: when true, call again with summary and next_action.",
     {
       tag: z.string().describe("Tag id from list_slack_tags"),
       channel_id: z.string(),
@@ -87,7 +87,7 @@ export function buildServer(): McpServer {
 
   tool(
     "list_slack_tags",
-    "List the Slack tags (id, name, kind board or list, slack_list none/todo/saved, reactions, columns) from a vault's tasks/ files, in page order.",
+    "List the Slack tags (id, name, kind board or list, slack_list none/todo/saved, reactions, columns) from a vault's .sequence/tasks/ files, in page order.",
     { vault: taskVault },
     async (vaults, a) => listSlackTags(await taskRoot(vaults, a.vault)),
   );

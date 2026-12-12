@@ -22,13 +22,13 @@ import Testing
     }
 
     func write(_ root: URL, _ id: String, _ text: String) throws {
-        let folder = root.appendingPathComponent("tasks")
+        let folder = root.appendingPathComponent(".sequence/tasks")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try text.write(to: folder.appendingPathComponent("\(id).md"), atomically: true, encoding: .utf8)
     }
 
     func read(_ root: URL, _ id: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent("tasks/\(id).md"), encoding: .utf8)
+        try String(contentsOf: root.appendingPathComponent(".sequence/tasks/\(id).md"), encoding: .utf8)
     }
 
     func block(number: Int, thread: String, status: String = "Todo") -> String {
@@ -61,7 +61,7 @@ import Testing
         let tags = try store.tags()
         #expect(tags.map(\.id) == ["first", "ticket-oncall"])
         #expect(tags[1].position == 1 && tags[1].columns == SlackColumns.all && !tags[1].builtin && tags[1].slackList == .none)
-        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("tasks/ticket-oncall.md").path))
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(".sequence/tasks/ticket-oncall.md").path))
     }
 
     @Test func saveTagRejectsInvalidInput() throws {
@@ -176,10 +176,10 @@ import Testing
         try write(root, "a", TaskFile.render(tag: tag("a"), tasks: []) + block(number: 1, thread: "1.1") + block(number: 2, thread: "2.2"))
         _ = try store.tasks(tag: "a", includeArchived: true)
         let edited = try read(root, "a").replacingOccurrences(of: "## #2 Thread 2.2", with: "## #2 Thread 2.2 renamed by hand")
-        try edited.write(to: root.appendingPathComponent("tasks/a.md"), atomically: true, encoding: .utf8)
+        try edited.write(to: root.appendingPathComponent(".sequence/tasks/a.md"), atomically: true, encoding: .utf8)
         try store.setStatus("Done", for: "a/C1/1.1")
         let again = try read(root, "a").replacingOccurrences(of: "- tagged: 2026-12-01\n\n## #2", with: "- tagged: 2026-12-01\n- note: typed\n\n## #2")
-        try again.write(to: root.appendingPathComponent("tasks/a.md"), atomically: true, encoding: .utf8)
+        try again.write(to: root.appendingPathComponent(".sequence/tasks/a.md"), atomically: true, encoding: .utf8)
         try store.setArchived(true, for: "a/C1/2.2")
         let text = try read(root, "a")
         #expect(text.contains("renamed by hand") && text.contains("- note: typed") && text.contains("- status: Done"))
@@ -213,8 +213,8 @@ import Testing
         try write(root, "a", TaskFile.render(tag: tag("a"), tasks: []))
         try write(root, "b", TaskFile.render(tag: tag("b"), tasks: []))
         let old = Date(timeIntervalSince1970: 1_000_000), late = Date(timeIntervalSince1970: 2_000_000)
-        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: root.appendingPathComponent("tasks/a.md").path)
-        try FileManager.default.setAttributes([.modificationDate: late], ofItemAtPath: root.appendingPathComponent("tasks/b.md").path)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: root.appendingPathComponent(".sequence/tasks/a.md").path)
+        try FileManager.default.setAttributes([.modificationDate: late], ofItemAtPath: root.appendingPathComponent(".sequence/tasks/b.md").path)
         #expect(store.version() == late)
     }
 
